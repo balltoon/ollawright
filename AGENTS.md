@@ -65,10 +65,11 @@ Write project skills in English and get approval before creating additional skil
 Write user-facing and technical documentation in English. Document the current product and maintain these files as they are introduced.
 
 - `README.md` describes the product and covers installation, configuration, startup, and usage when available.
-- `ARCHITECTURE.md` describes the implemented architecture, its components, and their interactions.
 - `AGENTS.md` defines standing development instructions.
 - `TEST_CASE_FORMAT.md` defines the Markdown format for generated manual test cases.
 - Start maintaining `CHANGELOG.md` with the first product release to record significant changes between releases.
+
+Maintain a brief overview of the application architecture in `README.md` as features are implemented. Create separate architecture documentation only when there is a justified need.
 
 Identify and update affected documentation in the same iteration. Remove obsolete instructions and verify documented commands when possible. Create additional documents only when needed. Report task results without creating a separate report file for each task.
 
