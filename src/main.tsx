@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
 import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
 import './styles.css'
 
-const techniques = Object.entries(import.meta.glob<string>('../few-shots/*.md', {
+const techniques = Object.values(import.meta.glob<string>('../few-shots/*.md', {
   eager: true,
   import: 'default',
   query: '?raw',
 }))
-  .map(([path, document]) => ({ file: path.split('/').at(-1)!, title: document.split('\n', 1)[0].slice(2).trim() }))
-  .sort((left, right) => left.title.localeCompare(right.title, 'en'))
+  .map((document) => document.split('\n', 1)[0].slice(2).trim())
+  .sort((left, right) => left.localeCompare(right, 'en'))
 
 function TechniquePicker() {
   const picker = useRef<HTMLDetailsElement>(null)
@@ -45,21 +44,19 @@ function TechniquePicker() {
         {selected.length > 0 && <span className="selection-count">{selected.length} selected</span>}
       </summary>
       <div className="technique-options" role="group" aria-label="Test design techniques">
-        {techniques.map(({ file, title }) => (
-          <label key={file}>
+        {techniques.map((technique) => (
+          <label key={technique}>
             <input
               type="checkbox"
-              name="technique"
-              value={file}
-              checked={selected.includes(file)}
+              checked={selected.includes(technique)}
               onChange={(event) => {
                 const checked = event.currentTarget.checked
                 setSelected((previous) => checked
-                  ? [...previous, file]
-                  : previous.filter((name) => name !== file))
+                  ? [...previous, technique]
+                  : previous.filter((name) => name !== technique))
               }}
             />
-            {title}
+            {technique}
           </label>
         ))}
       </div>
@@ -71,14 +68,9 @@ function RefreshButton({ label }: { label: string }) {
   return <button type="button" className="refresh" aria-label={label} title={label} disabled>↻</button>
 }
 
-function App() {
-  const generation = useGeneration()
+function App({ results }: { results?: string }) {
   return (
-    <form className="workspace" onSubmit={(event) => {
-      event.preventDefault()
-      if (!generation.loaded || generation.pending || generation.active) return
-      void generation.submit('/start', new FormData(event.currentTarget))
-    }}>
+    <div className="workspace">
       <header className="toolbar">
         <h1>ollawright</h1>
         <ModelSettings />
@@ -87,7 +79,7 @@ function App() {
       <main>
         <div className="prompt-editor">
           <label htmlFor="prompt">Prompt</label>
-          <textarea id="prompt" name="prompt" placeholder="Describe the tests you want to generate…" spellCheck={false} required />
+          <textarea id="prompt" placeholder="Describe the tests you want to generate…" spellCheck={false} />
         </div>
 
         <div className="actions">
@@ -97,15 +89,20 @@ function App() {
           </div>
           <div className="action-group run-actions">
             <button type="button" disabled>Open tests</button>
-            <button type="submit" className="primary" disabled={!generation.loaded || generation.pending || generation.active}>Start</button>
-            <button type="button" disabled={generation.pending || generation.job?.status !== 'running'} onClick={() => void generation.submit('/stop')}>Stop</button>
-            <GenerationTimer job={generation.job} />
+            <button type="button" className="primary" disabled>Start</button>
+            <button type="button" disabled>Stop</button>
+            <span className="timer" role="timer" aria-label="Generation time">00:00</span>
           </div>
         </div>
 
-        <GenerationStatus job={generation.job} error={generation.error} />
+        {results && (
+          <section className="results" aria-labelledby="results-heading">
+            <h2 id="results-heading">Results</h2>
+            <pre>{results}</pre>
+          </section>
+        )}
       </main>
-    </form>
+    </div>
   )
 }
 

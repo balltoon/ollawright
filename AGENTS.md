@@ -17,7 +17,7 @@ Use TypeScript and Node.js with Fastify for the backend, React and Vite for the 
 - The user defines the task, provides context, and specifies the permitted business operations. The model chooses the exploration sequence and the tools it needs. ollawright manages technical execution.
 - Keep product-specific business logic out of ollawright. Restrict exploration only when technically necessary or required by the user's authorization.
 - Include test design techniques in model context only when the user explicitly selects them. Show users what context is sent to the model and make any changes to their prompts visible.
-- Follow `prompts/test-generation.md` for the generated manual test case format.
+- Follow `TEST_CASE_FORMAT.md` for generated manual test cases.
 - Use only a dark theme throughout the user interface.
 
 ## Development
@@ -66,7 +66,7 @@ Write user-facing and technical documentation in English. Document the current p
 
 - `README.md` describes the product and covers installation, configuration, startup, and usage when available.
 - `AGENTS.md` defines standing development instructions.
-- `prompts/test-generation.md` defines the generation instructions and the Markdown format for manual test cases.
+- `TEST_CASE_FORMAT.md` defines the Markdown format for generated manual test cases.
 - Start maintaining `CHANGELOG.md` with the first product release to record significant changes between releases.
 
 Maintain a brief overview of the application architecture in `README.md` as features are implemented. Create separate architecture documentation only when there is a justified need.

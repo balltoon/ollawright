@@ -82,7 +82,6 @@ export async function checkExplorationModel(model: string, signal: AbortSignal) 
 
 export type ToolCall = { function: { name: string; arguments: Record<string, unknown>; index?: number } }
 export type ChatMessage =
-  | { role: 'system'; content: string }
   | { role: 'user'; content: string }
   | { role: 'assistant'; content: string; thinking?: string; tool_calls?: ToolCall[] }
   | { role: 'tool'; tool_name: string; content: string; images?: string[] }

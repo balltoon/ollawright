@@ -15,40 +15,19 @@ export type ExplorationEvent =
   | { type: 'content'; text: string }
   | { type: 'tool-call'; name: string; arguments: Record<string, unknown> }
   | { type: 'tool-result'; name: string; text: string; imageCount: number; isError: boolean; durationMs: number }
-  | { type: 'model-request'; path: '/api/show' | '/api/chat' }
-  | { type: 'model-response'; path: '/api/show' | '/api/chat'; inputTokens?: number; outputTokens?: number; durationMs: number; reason?: string }
+  | { type: 'model-response'; inputTokens?: number; outputTokens?: number; durationMs: number; reason?: string }
   | { type: 'end'; outcome: 'completed' | 'cancelled' | 'error'; durationMs: number; error?: string }
 
 export type ExplorationOptions = {
   signal?: AbortSignal
   onEvent?: (event: ExplorationEvent) => void
-  generation?: {
-    instruction: string
-    techniques: { name: string; text: string }[]
-    saveTestCase: (args: Record<string, unknown>) => string
-  }
-}
-
-const saveTool = {
-  type: 'function',
-  function: {
-    name: 'save_test_case',
-    description: 'Save a complete manual test case and its corresponding Playwright TypeScript test.',
-    parameters: {
-      type: 'object',
-      properties: { id: { type: 'string' }, markdown: { type: 'string' }, code: { type: 'string' } },
-      required: ['id', 'markdown', 'code'],
-      additionalProperties: false,
-    },
-  },
 }
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-export async function exploreApplication(task: ExplorationTask, signal: AbortSignal, emit: NonNullable<ExplorationOptions['onEvent']>,
-  generation?: ExplorationOptions['generation']) {
+export async function exploreApplication(task: ExplorationTask, signal: AbortSignal, emit: NonNullable<ExplorationOptions['onEvent']>) {
   const started = performance.now()
   emit({ type: 'start' })
   try {
@@ -57,21 +36,9 @@ export async function exploreApplication(task: ExplorationTask, signal: AbortSig
     if (!task.prompt.trim() || !task.model.trim() || !Number.isSafeInteger(task.contextWindow) || task.contextWindow <= 0) {
       throw new Error('Enter a prompt, a local model, and a valid context window.')
     }
-    const preflightStarted = performance.now()
-    emit({ type: 'model-request', path: '/api/show' })
-    const vision = await checkExplorationModel(task.model, signal).finally(() => {
-      emit({ type: 'model-response', path: '/api/show', durationMs: performance.now() - preflightStarted })
-    })
+    const vision = await checkExplorationModel(task.model, signal)
     const text = await withBrowserTools(url, vision, signal, async ({ tools, callTool }) => {
-      const messages: ChatMessage[] = []
-      if (generation) {
-        messages.push({ role: 'system', content: generation.instruction })
-        for (const technique of generation.techniques) {
-          messages.push({ role: 'user', content: `Test design technique (${technique.name}):\n\n${technique.text}` })
-        }
-      }
-      messages.push({ role: 'user', content: task.prompt })
-      const availableTools = generation ? [...tools, saveTool] : tools
+      const messages: ChatMessage[] = [{ role: 'user', content: task.prompt }]
 
       while (true) {
         signal.throwIfAborted()
@@ -81,29 +48,24 @@ export async function exploreApplication(task: ExplorationTask, signal: AbortSig
         const toolCalls: ToolCall[] = []
         let done = false
 
-        let metrics: { inputTokens?: number; outputTokens?: number; reason?: string } = {}
-        emit({ type: 'model-request', path: '/api/chat' })
-        try {
-          for await (const chunk of streamChat({
-            model: task.model, messages, tools: availableTools, think: task.thinking, options: { num_ctx: task.contextWindow },
-          }, signal)) {
-            signal.throwIfAborted()
-            if (chunk.error) throw new Error(chunk.error)
-            const fragment = chunk.message
-            if (fragment?.content) {
-              content += fragment.content
-              emit({ type: 'content', text: fragment.content })
-            }
-            thinking += fragment?.thinking ?? ''
-            if (fragment?.tool_calls) toolCalls.push(...fragment.tool_calls)
-            if (chunk.done) {
-              done = true
-              metrics = { inputTokens: chunk.prompt_eval_count, outputTokens: chunk.eval_count, reason: chunk.done_reason }
-              break
-            }
+        for await (const chunk of streamChat({
+          model: task.model, messages, tools, think: task.thinking, options: { num_ctx: task.contextWindow },
+        }, signal)) {
+          signal.throwIfAborted()
+          if (chunk.error) throw new Error(chunk.error)
+          const fragment = chunk.message
+          if (fragment?.content) {
+            content += fragment.content
+            emit({ type: 'content', text: fragment.content })
           }
-        } finally {
-          emit({ type: 'model-response', path: '/api/chat', durationMs: performance.now() - replyStarted, ...metrics })
+          thinking += fragment?.thinking ?? ''
+          if (fragment?.tool_calls) toolCalls.push(...fragment.tool_calls)
+          if (chunk.done) {
+            done = true
+            emit({ type: 'model-response', durationMs: performance.now() - replyStarted,
+              inputTokens: chunk.prompt_eval_count, outputTokens: chunk.eval_count, reason: chunk.done_reason })
+            break
+          }
         }
 
         if (!done) throw new Error('Ollama ended the response without a completion frame.')
@@ -111,7 +73,6 @@ export async function exploreApplication(task: ExplorationTask, signal: AbortSig
         if (!toolCalls.length) return content
         messages.push({ role: 'assistant', content, thinking: thinking || undefined, tool_calls: toolCalls })
 
-        let saveAttempted = false
         for (const { function: { name, arguments: args } } of toolCalls) {
           signal.throwIfAborted()
           const toolStarted = performance.now()
@@ -120,19 +81,13 @@ export async function exploreApplication(task: ExplorationTask, signal: AbortSig
           let isError = false
           const images: string[] = []
           try {
-            if (generation && name === saveTool.function.name) {
-              if (saveAttempted) throw new Error('Wait for the previous save result before submitting another pair.')
-              saveAttempted = true
-              text = generation.saveTestCase(args)
-            } else {
-              const result = await callTool(name, args)
-              isError = result.isError ?? false
-              text = result.content.flatMap((part) => {
-                if (part.type === 'image') images.push(part.data)
-                return part.type === 'text' ? [part.text] : []
-              }).join('\n')
-              if (result.structuredContent) text = [text, JSON.stringify(result.structuredContent)].filter(Boolean).join('\n')
-            }
+            const result = await callTool(name, args)
+            isError = result.isError ?? false
+            text = result.content.flatMap((part) => {
+              if (part.type === 'image') images.push(part.data)
+              return part.type === 'text' ? [part.text] : []
+            }).join('\n')
+            if (result.structuredContent) text = [text, JSON.stringify(result.structuredContent)].filter(Boolean).join('\n')
           } catch (error) {
             signal.throwIfAborted()
             isError = true

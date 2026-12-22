@@ -84,7 +84,6 @@ function ModelParameters({ model, preferred, onChange, onConnectionLost }: {
       <label>
         Thinking
         <select
-          name="thinking"
           disabled={thinking.length === 0}
           value={JSON.stringify(thinkingValue) ?? ''}
           onChange={(event) => onChange({ thinking: JSON.parse(event.currentTarget.value) as ThinkingValue })}
@@ -98,7 +97,6 @@ function ModelParameters({ model, preferred, onChange, onConnectionLost }: {
       <label>
         Context window
         <select
-          name="contextWindow"
           disabled={context.length === 0}
           value={contextValue ?? ''}
           onChange={(event) => onChange({ context: Number(event.currentTarget.value) })}
@@ -154,7 +152,6 @@ export function ModelSettings() {
         <label>
           Model
           <select
-            name="model"
             disabled={available.length === 0}
             value={model}
             onChange={(event) => setPreferences({ ...preferences, model: event.currentTarget.value })}
