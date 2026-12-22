@@ -1,6 +1,6 @@
 # ollawright
 
-ollawright is a local application for designing software tests. The current version provides a dark workspace for editing a prompt and choosing from nine [test design techniques](few-shots/).
+ollawright is a local application that generates paired manual functional test cases and Playwright TypeScript tests. Its workspace accepts a prompt and lets you choose from nine [test design techniques](few-shots/).
 
 ## Start and stop
 
@@ -14,13 +14,17 @@ Run `npm stop` from the repository root to stop this instance and release its po
 
 ## Use the workspace
 
-The workspace loads local models when it opens and selects the sole model automatically when only one is available. Use **Refresh models** to check the connection and update the list without clearing the prompt. The browser stores the selected model and the parameters you choose. A saved parameter is applied only if the model still supports it.
+The workspace loads local models when it opens and selects the sole model automatically when only one is available. Use **Refresh models** to check the connection and update the list without clearing the prompt. The browser stores the selected model and the parameters you choose. A saved parameter is applied only if the model still supports it. Generation requires a model with native tool calling.
 
 **Thinking** shows the values reported by the selected model. **Context window** offers sizes that double from 32K up to the model's reported maximum and includes the exact maximum. The initial selection is 128K when available, or the largest offered size. If the reported maximum is unknown or below 32K, the control shows **No supported window**.
 
-Enter or paste a prompt. Open **Test design techniques** to select multiple techniques. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list. Technique names come from the Markdown headings and are refreshed on a new build.
+Enter the test requirements and one unambiguous authorized application address in **Prompt**. Include any test credentials and test data in the prompt. An address without a scheme uses HTTP. Include `https://` for an HTTPS application. Browser requests and redirects stay on the selected origin.
 
-**Refresh test design techniques**, **Open tests**, and generation controls are disabled in this version. Prompts and technique selections are held in the current page. The repository also contains the [manual test case format](TEST_CASE_FORMAT.md).
+Open **Test design techniques** to select multiple techniques. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list. Technique names come from the Markdown headings and are refreshed on a new build. At the start of each job, ollawright reads the selected files from disk and sends their full contents to Ollama.
+
+Select the model and context window, then choose **Start**. The job runs on the backend and continues if you reload or close the page. The timer and saved-pair count reflect the current job when you reopen the workspace. **Stop** cancels the active Ollama request and browser work and preserves finished pairs. **Refresh test design techniques** and **Open tests** are disabled.
+
+Each run writes a numbered `results/NNNN_tests.md`, a live `results/NNNN_log.txt`, and a standalone `results/NNNN_autotests/` project. Each successful save adds one manual case to the Markdown and writes its corresponding `tests/TC-NNN.spec.ts`. Generation leaves generated specs unexecuted. The generated project's README covers setup and running reviewed specs outside ollawright. The diagnostic log masks common credential fields in the prompt and omits generated source, thinking, and raw browser output.
 
 ## Review test results
 
@@ -43,3 +47,5 @@ Vite builds the React and TypeScript frontend. Fastify serves the same build at 
 Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models and read metadata without inference. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. The workspace does not poll Ollama or retry requests automatically.
 
 Browser exploration connects the official Playwright MCP server and MCP client inside the backend through `InMemoryTransport`. The backend adapts the reported tool schemas for local Ollama, streams `POST /api/chat`, and sends tool results and screenshot images back in the job's message history. The model chooses which browser tools to call and in what order.
+
+Generation uses the same browser session and chat history for every test pair in a run. It reads the latest [generation instruction and manual case format](prompts/test-generation.md) at startup and adds the backend `save_test_case` tool. The tool stages both files before committing a pair and confirms success after both writes. The backend copies the standalone Playwright project files from the reusable template without installing dependencies during generation.

@@ -107,6 +107,8 @@ textarea {
 
 textarea::placeholder { color: var(--muted); }
 .results pre { white-space: pre-wrap; }
+.generation-status { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.generation-status:empty { display: none; }
 
 .actions { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .action-group { flex-wrap: wrap; }

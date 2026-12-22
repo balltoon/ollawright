@@ -4,6 +4,7 @@ import Fastify from 'fastify'
 import { registerOllamaRoutes } from './ollama.ts'
 import { exploreApplication } from './exploration.ts'
 import type { ExplorationOptions, ExplorationTask } from './exploration.ts'
+import { registerGenerationRoutes } from './generation.ts'
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -11,17 +12,18 @@ declare module 'fastify' {
   }
 }
 
-export async function serveInterface(host: string, port: number) {
+export async function serveInterface(host: string, port: number, resultsDirectory?: string) {
   const app = Fastify()
   registerOllamaRoutes(app)
   const shutdown = new AbortController()
   const jobs = new Set<Promise<string>>()
-  app.decorate('explore', (task: ExplorationTask, { signal, onEvent = () => {} }: ExplorationOptions = {}) => {
-    const job = exploreApplication(task, signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal, onEvent)
+  app.decorate('explore', (task: ExplorationTask, { signal, onEvent = () => {}, generation }: ExplorationOptions = {}) => {
+    const job = exploreApplication(task, signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal, onEvent, generation)
       .finally(() => jobs.delete(job))
     jobs.add(job)
     return job
   })
+  registerGenerationRoutes(app, resultsDirectory)
   app.addHook('preClose', async () => {
     shutdown.abort(new Error('ollawright is stopping.'))
     await Promise.allSettled(jobs)
