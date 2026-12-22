@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { TestResults } from './test-results.tsx'
 import './styles.css'
 
 const techniques = Object.values(import.meta.glob<string>('../few-shots/*.md', {
@@ -112,4 +113,4 @@ function App({ results }: { results?: string }) {
 
 const root = document.getElementById('root')
 if (!root) throw new Error('The application root is missing.')
-createRoot(root).render(<App />)
+createRoot(root).render(window.location.pathname === '/tests' ? <TestResults /> : <App />)

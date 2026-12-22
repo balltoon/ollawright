@@ -16,6 +16,12 @@ Enter or paste a prompt. Open **Test design techniques** to select multiple tech
 
 Model settings, refresh commands, **Open tests**, and generation controls are disabled in this version. Prompts and selections are held in the current page. The repository also contains the [manual test case format](TEST_CASE_FORMAT.md).
 
+## Review test results
+
+Open `http://127.0.0.1:8080/tests` to view ten sample test cases. All cases start selected and collapsed. Select a case title to see its preconditions and steps. Change the selection with **Select all** or the individual checkboxes. The selection count and **Run (N)** update together.
+
+Choose **Headless** or **Headed** for the browser mode, and use **Download tests** to select Markdown or CSV. These choices are local to the page. Downloads, execution, and log viewing are disabled. The timer displays `00:00` and result fields are blank.
+
 ## Architecture
 
-Vite builds the React and TypeScript workspace. Fastify serves that build on `127.0.0.1:8080`. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
+Vite builds the React and TypeScript frontend. Fastify serves the same build at `/` for the workspace and `/tests` for the results view on `127.0.0.1:8080`. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.

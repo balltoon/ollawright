@@ -11,7 +11,9 @@ export async function serveInterface(host: string, port: number) {
     ['.css', 'text/css; charset=utf-8'],
   ])
 
-  app.get('/', (_request, reply) => reply.type('text/html; charset=utf-8').send(index))
+  for (const path of ['/', '/tests']) {
+    app.get(path, (_request, reply) => reply.type('text/html; charset=utf-8').send(index))
+  }
   for (const asset of await readdir(assetDirectory)) {
     const contentType = contentTypes.get(extname(asset))
     if (!contentType) continue
