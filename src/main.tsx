@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
 import './styles.css'
 
@@ -72,13 +73,7 @@ function App({ results }: { results?: string }) {
     <div className="workspace">
       <header className="toolbar">
         <h1>ollawright</h1>
-        <div className="model-settings">
-          <label>Model<select disabled><option>Unavailable</option></select></label>
-          <label>Thinking<select disabled><option>Unavailable</option></select></label>
-          <label>Context window<select disabled><option>Unavailable</option></select></label>
-          <RefreshButton label="Refresh models" />
-        </div>
-        <span className="connection">Ollama <span>Not connected</span></span>
+        <ModelSettings />
       </header>
 
       <main>

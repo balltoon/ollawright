@@ -1,9 +1,11 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 import Fastify from 'fastify'
+import { registerOllamaRoutes } from './ollama.ts'
 
 export async function serveInterface(host: string, port: number) {
   const app = Fastify()
+  registerOllamaRoutes(app)
   const index = await readFile(new URL('../dist/index.html', import.meta.url))
   const assetDirectory = new URL('../dist/assets/', import.meta.url)
   const contentTypes = new Map([

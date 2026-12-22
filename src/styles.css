@@ -43,8 +43,9 @@ body { margin: 0; }
 
 h1 { margin: 0; font-size: 23px; letter-spacing: -.045em; }
 .model-settings { flex-wrap: wrap; align-items: end; }
-.model-settings label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
-.model-settings select { min-width: 112px; padding-inline: 10px; }
+.model-settings label { display: grid; gap: 5px; max-width: 100%; color: var(--muted); font-size: 12px; }
+.model-settings select { min-width: 112px; max-width: 100%; padding-inline: 10px; text-overflow: ellipsis; }
+.model-settings :is(select, button):enabled { cursor: pointer; }
 
 .connection { font-size: 12px; font-weight: 600; }
 .connection span { color: var(--muted); font-weight: 400; }
@@ -58,6 +59,7 @@ h1 { margin: 0; font-size: 23px; letter-spacing: -.045em; }
   background: currentColor;
   vertical-align: 1px;
 }
+.connection span[data-connected='true']::before { background: #73c69a; }
 
 main {
   flex: 1;
