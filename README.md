@@ -28,8 +28,18 @@ Open `http://127.0.0.1:8080/tests` to view ten sample test cases. All cases star
 
 Choose **Headless** or **Headed** for the browser mode, and use **Download tests** to select Markdown or CSV. These choices are local to the page. Downloads, execution, and log viewing are disabled. The timer displays `00:00` and result fields are blank.
 
+## Browser exploration from the backend
+
+Backend callers use `app.explore(task, { signal, onEvent })` with an authorized application URL, the prompt containing that URL, and the selected model, thinking mode, and context window. The promise resolves with the final answer. The callback receives content fragments, browser calls and results, operation times, token counts when Ollama provides them, and the outcome. The supplied abort signal cancels the job. Application shutdown also cancels active jobs.
+
+Each job opens a fresh headless Chromium session. Cookies, pages, and tabs are shared across tool calls within that job. Navigation, redirects, and browser requests stay on the supplied HTTP or HTTPS origin, so external sign-in pages and assets on other origins are outside the job's scope. Browser tools support page interaction, forms, snapshots, screenshots for image-capable models, and console and network inspection. Tools for arbitrary code, request modification, and local file access are excluded. Job-owned browser resources and temporary tool files are released at the end of the job.
+
+Exploration uses the Chromium headless shell installed for the project's Playwright version. If Chromium is missing, install it with `npm exec -- playwright install chromium --only-shell`.
+
 ## Architecture
 
 Vite builds the React and TypeScript frontend. Fastify serves the same build at `/` for the workspace and `/tests` for the results view on `127.0.0.1:8080`. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
 
-Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. It excludes cloud models and does not start inference. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. The workspace does not poll Ollama or retry requests automatically.
+Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models and read metadata without inference. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. The workspace does not poll Ollama or retry requests automatically.
+
+Browser exploration connects the official Playwright MCP server and MCP client inside the backend through `InMemoryTransport`. The backend adapts the reported tool schemas for local Ollama, streams `POST /api/chat`, and sends tool results and screenshot images back in the job's message history. The model chooses which browser tools to call and in what order.

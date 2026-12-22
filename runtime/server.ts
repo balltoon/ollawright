@@ -2,10 +2,30 @@ import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 import Fastify from 'fastify'
 import { registerOllamaRoutes } from './ollama.ts'
+import { exploreApplication } from './exploration.ts'
+import type { ExplorationOptions, ExplorationTask } from './exploration.ts'
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    explore(task: ExplorationTask, options?: ExplorationOptions): Promise<string>
+  }
+}
 
 export async function serveInterface(host: string, port: number) {
   const app = Fastify()
   registerOllamaRoutes(app)
+  const shutdown = new AbortController()
+  const jobs = new Set<Promise<string>>()
+  app.decorate('explore', (task: ExplorationTask, { signal, onEvent = () => {} }: ExplorationOptions = {}) => {
+    const job = exploreApplication(task, signal ? AbortSignal.any([signal, shutdown.signal]) : shutdown.signal, onEvent)
+      .finally(() => jobs.delete(job))
+    jobs.add(job)
+    return job
+  })
+  app.addHook('preClose', async () => {
+    shutdown.abort(new Error('ollawright is stopping.'))
+    await Promise.allSettled(jobs)
+  })
   const index = await readFile(new URL('../dist/index.html', import.meta.url))
   const assetDirectory = new URL('../dist/assets/', import.meta.url)
   const contentTypes = new Map([

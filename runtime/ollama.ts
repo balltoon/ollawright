@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 
 export type ThinkingValue = boolean | string
+const ollamaOrigin = 'http://127.0.0.1:11434'
 export type ModelOptions = {
   thinking: ThinkingValue[]
   thinkingDefault?: ThinkingValue
@@ -9,6 +10,7 @@ export type ModelOptions = {
 
 type ModelTag = { name?: string; model?: string; remote_host?: string; remote_model?: string }
 type ModelDetails = {
+  capabilities?: string[]
   remote_host?: string
   remote_model?: string
   model_info?: Record<string, unknown>
@@ -24,15 +26,17 @@ function isCloudModel(name: string) {
 
 async function ollamaRequest<T>(path: 'tags' | 'show', options?: RequestInit): Promise<T> {
   // Release the controls if Ollama accepts the connection but does not respond.
-  const signal = AbortSignal.timeout(10_000)
+  const deadline = AbortSignal.timeout(10_000)
+  const signal = options?.signal ? AbortSignal.any([deadline, options.signal]) : deadline
   let response: Response
   try {
-    response = await fetch(`http://127.0.0.1:11434/api/${path}`, {
+    response = await fetch(`${ollamaOrigin}/api/${path}`, {
       ...options,
       redirect: 'error',
       signal,
     })
   } catch (error) {
+    options?.signal?.throwIfAborted()
     throw Object.assign(new Error('Local Ollama did not respond.', { cause: error }), { statusCode: 503 })
   }
 
@@ -46,10 +50,79 @@ async function ollamaRequest<T>(path: 'tags' | 'show', options?: RequestInit): P
   try {
     return await response.json() as T
   } catch (error) {
+    options?.signal?.throwIfAborted()
     throw Object.assign(new Error(`Could not read Ollama /api/${path} response.`, { cause: error }), {
       statusCode: signal.aborted ? 503 : 502,
     })
   }
+}
+
+async function showLocalModel(model: string, signal?: AbortSignal) {
+  const notFound = () => Object.assign(new Error('Local model not found.'), { statusCode: 404 })
+  if (isCloudModel(model.trim())) throw notFound()
+
+  const details = await ollamaRequest<ModelDetails>('show', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }),
+    signal,
+  })
+  if (!details || typeof details !== 'object' || Array.isArray(details)) {
+    throw Object.assign(new Error('Invalid Ollama model details.'), { statusCode: 502 })
+  }
+  if (details.remote_host || details.remote_model) throw notFound()
+  return details
+}
+
+export async function checkExplorationModel(model: string, signal: AbortSignal) {
+  const details = await showLocalModel(model, signal)
+  if (!details.capabilities?.includes('tools')) throw new Error('The selected model does not report tool calling support.')
+  return details.capabilities.includes('vision')
+}
+
+export type ToolCall = { function: { name: string; arguments: Record<string, unknown>; index?: number } }
+export type ChatMessage =
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string; thinking?: string; tool_calls?: ToolCall[] }
+  | { role: 'tool'; tool_name: string; content: string; images?: string[] }
+
+type ChatChunk = {
+  message?: Partial<Extract<ChatMessage, { role: 'assistant' }>>
+  error?: string
+  done?: boolean
+  done_reason?: string
+  prompt_eval_count?: number
+  eval_count?: number
+}
+
+export async function* streamChat(body: {
+  model: string
+  messages: ChatMessage[]
+  tools: unknown[]
+  think?: ThinkingValue
+  options: { num_ctx: number }
+}, signal: AbortSignal) {
+  const response = await fetch(`${ollamaOrigin}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, stream: true }),
+    redirect: 'error',
+    signal,
+  })
+  if (!response.ok || !response.body) {
+    const result = await response.text()
+    throw new Error(`Ollama chat returned HTTP ${response.status}${result ? ` (${result})` : ''}.`)
+  }
+
+  let pending = ''
+  for await (const text of response.body.pipeThrough(new TextDecoderStream())) {
+    const lines = (pending + text).split('\n')
+    pending = lines.pop() ?? ''
+    for (const line of lines) {
+      if (line.trim()) yield JSON.parse(line) as ChatChunk
+    }
+  }
+  if (pending.trim()) yield JSON.parse(pending) as ChatChunk
 }
 
 export function registerOllamaRoutes(app: FastifyInstance) {
@@ -67,19 +140,8 @@ export function registerOllamaRoutes(app: FastifyInstance) {
 
   app.post<{ Body: { model: string } }>('/api/ollama/model', {
     schema: { body: { type: 'object', required: ['model'], properties: { model: { type: 'string', minLength: 1 } } } },
-  }, async (request, reply) => {
-    const { model } = request.body
-    if (isCloudModel(model.trim())) return reply.code(404).send({ message: 'Local model not found.' })
-
-    const details = await ollamaRequest<ModelDetails>('show', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model }),
-    })
-    if (!details || typeof details !== 'object' || Array.isArray(details)) {
-      return reply.code(502).send({ message: 'Invalid Ollama model details.' })
-    }
-    if (details.remote_host || details.remote_model) return reply.code(404).send({ message: 'Local model not found.' })
+  }, async (request) => {
+    const details = await showLocalModel(request.body.model)
 
     const architecture = details.model_info?.['general.architecture']
     const maximum = typeof architecture === 'string' ? details.model_info?.[`${architecture}.context_length`] : undefined
