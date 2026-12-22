@@ -1,0 +1,24 @@
+import { readFile, readdir } from 'node:fs/promises'
+import { extname } from 'node:path'
+import Fastify from 'fastify'
+
+export async function serveInterface(host: string, port: number) {
+  const app = Fastify()
+  const index = await readFile(new URL('../dist/index.html', import.meta.url))
+  const assetDirectory = new URL('../dist/assets/', import.meta.url)
+  const contentTypes = new Map([
+    ['.js', 'text/javascript; charset=utf-8'],
+    ['.css', 'text/css; charset=utf-8'],
+  ])
+
+  app.get('/', (_request, reply) => reply.type('text/html; charset=utf-8').send(index))
+  for (const asset of await readdir(assetDirectory)) {
+    const contentType = contentTypes.get(extname(asset))
+    if (!contentType) continue
+    const content = await readFile(new URL(asset, assetDirectory))
+    app.get(`/assets/${asset}`, (_request, reply) => reply.type(contentType).send(content))
+  }
+
+  await app.listen({ host, port })
+  return app
+}

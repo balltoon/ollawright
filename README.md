@@ -1,23 +1,21 @@
 # ollawright
 
-ollawright is a local software project for exploring web applications, generating manual functional test cases and automated tests, and running automated tests with Ollama and Playwright. The project is model-independent.
+ollawright is a local application for designing software tests. The current version provides a dark workspace for editing a prompt and choosing from nine [test design techniques](few-shots/).
 
-This initial repository contains the dependency configuration, nine [test design techniques](few-shots/), and the [manual test case format](TEST_CASE_FORMAT.md).
+## Start and stop
 
-## Stack
+Use Node.js 24.12.0 or newer and npm 11 or newer. From the repository root, run `npm start`. It installs missing project dependencies from the npm lockfile, builds the frontend, and prints `http://127.0.0.1:8080` after the server is ready. Dependency installation requires access to the npm registry when packages are missing from the local npm cache.
 
-- Node.js, TypeScript, and npm
-- Fastify, React, and Vite
-- Playwright, Playwright Test, the official Playwright MCP package, and the MCP TypeScript SDK
-- Ollama HTTP API for local model access
-- Markdown for documentation and test materials, and JSON for configuration
+Open the printed address in your browser. The server continues to run after the terminal closes. Running `npm start` again reports the address of the existing instance. If another application owns port 8080, startup reports the conflict.
 
-## Install dependencies
+Run `npm stop` from the repository root to stop this instance and release its port. To restart, run `npm stop` followed by `npm start`. On Windows, use `npm.cmd start` and `npm.cmd stop` if the PowerShell execution policy blocks `npm.ps1`.
 
-Use Node.js 24.12.0 or newer and npm 11 or newer. From the repository root, run:
+## Use the workspace
 
-```sh
-npm ci
-```
+Enter or paste a prompt. Open **Test design techniques** to select multiple techniques. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list. Technique names come from the Markdown headings and are refreshed on a new build.
 
-Dependency installation requires access to the npm registry.
+Model settings, refresh commands, **Open tests**, and generation controls are disabled in this version. Prompts and selections are held in the current page. The repository also contains the [manual test case format](TEST_CASE_FORMAT.md).
+
+## Architecture
+
+Vite builds the React and TypeScript workspace. Fastify serves that build on `127.0.0.1:8080`. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
