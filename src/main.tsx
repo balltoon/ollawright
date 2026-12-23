@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { parseTestCases } from '../runtime/manual-test-cases.ts'
+import type { TestDocument } from '../runtime/test-results.ts'
 import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
 import { GenerationLog, GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
@@ -71,8 +74,47 @@ function RefreshButton({ label }: { label: string }) {
   return <button type="button" className="refresh" aria-label={label} title={label} disabled>↻</button>
 }
 
+function openTestTab(documentUrl: string) {
+  const tab = window.open(`/tests#${new URLSearchParams({ import: documentUrl })}`, '_blank')
+  if (tab) tab.opener = null
+  return Boolean(tab)
+}
+
 function App() {
   const { job, active, pending, loaded, error, submit } = useGeneration()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [readingFile, setReadingFile] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const [blockedImport, setBlockedImport] = useState<string>()
+
+  async function importTests(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.item(0)
+    input.value = ''
+    if (!file) return
+
+    setFileError('')
+    if (blockedImport) {
+      URL.revokeObjectURL(blockedImport)
+      setBlockedImport(undefined)
+    }
+    setReadingFile(true)
+    try {
+      if (!/\.md$/i.test(file.name)) throw new Error('Unsupported file extension.')
+      const markdown = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+      const document: TestDocument = {
+        filename: file.name, markdown, tests: parseTestCases(markdown).map(({ test }) => test),
+        revision: '0', active: false,
+      }
+      const url = URL.createObjectURL(new Blob([JSON.stringify(document)], { type: 'application/json' }))
+      if (!openTestTab(url)) setBlockedImport(url)
+    } catch {
+      setFileError('Unable to open file. Invalid or unreadable test case file.')
+    } finally {
+      setReadingFile(false)
+    }
+  }
+
   return (
     <form className="workspace" onSubmit={(event) => {
       event.preventDefault()
@@ -97,9 +139,9 @@ function App() {
               placeholder="URL (optional)" spellCheck={false} autoComplete="off" />
           </div>
           <div className="action-group run-actions">
-            {job ? (
-              <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests</a>
-            ) : <button type="button" disabled>Open tests</button>}
+            <input ref={fileInput} type="file" accept=".md" hidden onChange={importTests} />
+            <button type="button" disabled={readingFile} onClick={() => fileInput.current?.click()}>Open tests</button>
+            {job && <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests for this run</a>}
             {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
             <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
             <button type="button" disabled={pending || job?.status !== 'running'} onClick={() => void submit('/stop')}>Stop</button>
@@ -107,6 +149,14 @@ function App() {
           </div>
         </div>
 
+        {fileError && <p className="test-results-error" role="alert">{fileError}</p>}
+        {blockedImport && (
+          <div>
+            <button type="button" onClick={() => { if (openTestTab(blockedImport)) setBlockedImport(undefined) }}>
+              Open selected tests in a new tab
+            </button>
+          </div>
+        )}
         <GenerationStatus job={job} error={error} />
       </main>
     </form>

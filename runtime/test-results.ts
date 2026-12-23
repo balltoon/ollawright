@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
-import { formatTestCase, parseTestCases, validateTestCase } from './manual-test-cases.ts'
+import { editTestMarkdown, parseTestCases } from './manual-test-cases.ts'
 import type { ManualTestCase } from './manual-test-cases.ts'
 import { readResultFile, replaceTestMarkdown, resultsDirectory, runId } from './result-files.ts'
 
 const revisionOf = (markdown: string) => createHash('sha256').update(markdown).digest('hex')
 
-interface EditRequest {
+export interface EditRequest {
   revision: string
   originalId: string
   test: ManualTestCase
@@ -60,21 +60,10 @@ export function registerTestResultsRoutes(app: FastifyInstance, directory = resu
       if (revisionOf(markdown) !== edit.revision) {
         return reply.code(409).send(conflict)
       }
-      const cases = parseTestCases(markdown)
-      const selected = cases.find(({ test }) => test.id === edit.originalId)
-      if (!selected) return reply.code(400).send({ message: 'The test case could not be found.' })
-      const error = validateTestCase(edit.test, selected.test.steps.length)
-      if (error) return reply.code(400).send({ message: error })
-      if (cases.some(({ test }) => test.id !== edit.originalId && test.id === edit.test.id)) {
-        return reply.code(400).send({ message: `${edit.test.id} is already in use.` })
-      }
-
-      const { start, end, test } = selected
-      const newline = markdown.slice(start, end).includes('\r\n') ? '\r\n' : '\n'
-      const replacement = formatTestCase(edit.test, newline)
-      if (replacement === formatTestCase(test, newline)) return testDocument(filename, markdown, false)
-
-      const updated = testDocument(filename, markdown.slice(0, start) + replacement + markdown.slice(end), false)
+      const result = editTestMarkdown(markdown, edit.originalId, edit.test)
+      if (result.markdown === undefined) return reply.code(400).send({ message: result.error })
+      const updated = testDocument(filename, result.markdown, false)
+      if (updated.markdown === markdown) return updated
       if (!await replaceTestMarkdown(source, markdown, updated.markdown)) return reply.code(409).send(conflict)
       return updated
     } catch (error) {

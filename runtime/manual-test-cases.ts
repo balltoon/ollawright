@@ -91,3 +91,20 @@ export function formatTestCase(test: ManualTestCase, newline: string) {
   })
   return lines.join(newline)
 }
+
+export function editTestMarkdown(markdown: string, originalId: string, test: ManualTestCase) {
+  const cases = parseTestCases(markdown)
+  const selected = cases.find((item) => item.test.id === originalId)
+  if (!selected) return { error: 'The test case could not be found.' } as const
+  const error = validateTestCase(test, selected.test.steps.length)
+  if (error) return { error } as const
+  if (cases.some((item) => item.test.id !== originalId && item.test.id === test.id)) {
+    return { error: `${test.id} is already in use.` } as const
+  }
+
+  const { start, end } = selected
+  const newline = markdown.slice(start, end).includes('\r\n') ? '\r\n' : '\n'
+  const replacement = formatTestCase(test, newline)
+  if (replacement === formatTestCase(selected.test, newline)) return { markdown } as const
+  return { markdown: markdown.slice(0, start) + replacement + markdown.slice(end) } as const
+}

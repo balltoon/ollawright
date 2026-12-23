@@ -1,10 +1,11 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { editTestMarkdown, parseTestCases } from '../runtime/manual-test-cases.ts'
 import type { ManualTestCase } from '../runtime/manual-test-cases.ts'
-import type { TestDocument } from '../runtime/test-results.ts'
+import type { EditRequest, TestDocument } from '../runtime/test-results.ts'
 import { requestJson, useLiveDocument } from './live-document.ts'
 import './test-results.css'
 
-const endpoint = `/api/test-results${window.location.search}`
+const apiEndpoint = `/api/test-results${window.location.search}`
 
 function downloadTests({ filename, markdown }: TestDocument) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
@@ -15,11 +16,11 @@ function downloadTests({ filename, markdown }: TestDocument) {
   URL.revokeObjectURL(url)
 }
 
-function TestCaseRow({ test, revision, active, onSaved }: {
+function TestCaseRow({ test, revision, active, onSave }: {
   test: ManualTestCase
   revision: string
   active: boolean
-  onSaved: (document: TestDocument) => void
+  onSave: (edit: EditRequest) => Promise<void>
 }) {
   const detailsId = useId()
   const [expanded, setExpanded] = useState(false)
@@ -52,16 +53,11 @@ function TestCaseRow({ test, revision, active, onSaved }: {
     setSaving(true)
     setError('')
     try {
-      const updated = await requestJson<TestDocument>(endpoint, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          originalId: id,
-          revision: draft.revision,
-          test: { ...draft.test, preconditions: draft.preconditions.split('\n').filter((line) => line.trim()) },
-        }),
+      await onSave({
+        originalId: id,
+        revision: draft.revision,
+        test: { ...draft.test, preconditions: draft.preconditions.split('\n').filter((line) => line.trim()) },
       })
-      onSaved(updated)
       setDraft(undefined)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Request failed.')
@@ -153,7 +149,35 @@ function TestCaseRow({ test, revision, active, onSaved }: {
 }
 
 export function TestResults() {
-  const { document, setDocument, error } = useLiveDocument<TestDocument>(endpoint)
+  const importValue = new URLSearchParams(window.location.hash.slice(1)).get('import')
+  const blobUrl = importValue?.startsWith(`blob:${window.location.origin}/`) ? importValue : undefined
+  const { document, setDocument, error } = useLiveDocument<TestDocument>(blobUrl ?? apiEndpoint)
+
+  useEffect(() => {
+    if (blobUrl && document) URL.revokeObjectURL(blobUrl)
+  }, [blobUrl, document])
+
+  async function saveTest(edit: EditRequest) {
+    if (!blobUrl) {
+      setDocument(await requestJson<TestDocument>(apiEndpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(edit),
+      }))
+      return
+    }
+    if (!document || edit.revision !== document.revision) {
+      throw new Error('The Markdown file changed. Your edits are still here.')
+    }
+    const result = editTestMarkdown(document.markdown, edit.originalId, edit.test)
+    if (result.markdown === undefined) throw new Error(result.error)
+    const updated: TestDocument = {
+      ...document, markdown: result.markdown, revision: String(Number(document.revision) + 1),
+      tests: parseTestCases(result.markdown).map(({ test }) => test),
+    }
+    downloadTests(updated)
+    setDocument(updated)
+  }
 
   return (
     <main className="test-results">
@@ -164,14 +188,16 @@ export function TestResults() {
         </div>
         {document && <button type="button" onClick={() => downloadTests(document)}>Download tests</button>}
       </header>
-      {error && <p className="test-results-error" role="alert">{error}</p>}
+      {error && <p className="test-results-error" role="alert">
+        {blobUrl ? 'Open the Markdown file again from the workspace.' : error}
+      </p>}
       {document ? (
         <>
           <p className="test-case-count">{document.tests.length} {document.tests.length === 1 ? 'test case' : 'test cases'}</p>
           {document.active && <p className="test-case-count" role="status">Updating during generation. Editing is available when generation ends.</p>}
           {document.tests.length > 0 && <section className="test-case-list" aria-label="Test cases">
             {document.tests.map((test, index) => (
-              <TestCaseRow key={index} test={test} revision={document.revision} active={document.active} onSaved={setDocument} />
+              <TestCaseRow key={index} test={test} revision={document.revision} active={document.active} onSave={saveTest} />
             ))}
           </section>}
         </>

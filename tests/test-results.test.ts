@@ -82,6 +82,77 @@ test('the results API edits one case and rejects invalid IDs, duplicates, and st
   assert.deepEqual((await readdir(directory)).sort(), ['0001_log.txt', '0001_tests.md'])
 })
 
+test('Open tests validates browser files before opening a tab and saves edits by download', async (t) => {
+  const { directory } = await fixture(t)
+  const valid = join(directory, 'Selected tests.md')
+  const invalid = join(directory, 'Broken tests.md')
+  await writeFile(valid, original)
+  await writeFile(invalid, first + separator + '### TC-002 — Broken case')
+
+  const web = await serveInterface('127.0.0.1', 0)
+  t.after(() => web.close())
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await context.route('**/api/ollama/models', (route) => route.fulfill({ status: 503, json: { message: 'Offline' } }))
+  const resultsRequests: string[] = []
+  context.on('request', (request) => {
+    if (new URL(request.url()).pathname === endpoint) resultsRequests.push(request.method())
+  })
+
+  const page = await context.newPage()
+  await page.goto(web.listeningOrigin)
+  const button = page.getByRole('button', { name: 'Open tests', exact: true })
+  async function choose() {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
+    assert.equal(context.pages().length, 1)
+    assert.equal(await chooser.element().getAttribute('accept'), '.md')
+    return chooser
+  }
+
+  await (await choose()).setFiles([])
+  assert.equal(context.pages().length, 1)
+  assert.equal(await page.getByRole('alert').count(), 0)
+  for (const file of [
+    invalid,
+    { name: 'Empty.md', mimeType: 'text/markdown', buffer: Buffer.alloc(0) },
+    { name: 'Unreadable.md', mimeType: 'text/markdown', buffer: Buffer.from([0xff, 0xff]) },
+  ]) {
+    await (await choose()).setFiles(file)
+    await page.getByRole('alert').filter({ hasText: 'Unable to open file. Invalid or unreadable test case file.' }).waitFor()
+    assert.equal(context.pages().length, 1)
+  }
+
+  for (const edit of [true, false]) {
+    const chooser = await choose()
+    const [viewer] = await Promise.all([context.waitForEvent('page'), chooser.setFiles(valid)])
+    await viewer.getByRole('heading', { name: 'Selected tests.md' }).waitFor()
+    await viewer.getByText('2 test cases', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('alert').count(), 0)
+    if (edit) {
+      const row = viewer.locator('article').first()
+      await row.getByRole('button', { name: /TC-001/ }).click()
+      await row.getByRole('button', { name: 'Edit', exact: true }).click()
+      await row.getByLabel('Title').fill('Updated in the browser')
+      const [download] = await Promise.all([
+        viewer.waitForEvent('download'), row.getByRole('button', { name: 'Save', exact: true }).click(),
+      ])
+      assert.equal(download.suggestedFilename(), 'Selected tests.md')
+      const content = await readFile((await download.path())!, 'utf8')
+      assert.equal(content, original.replace('Первый тест', 'Updated in the browser'))
+      await row.getByRole('button', { name: /Updated in the browser/ }).waitFor()
+    } else {
+      await viewer.getByRole('button', { name: /Первый тест/ }).waitFor()
+    }
+    await viewer.close()
+    await (await choose()).setFiles([])
+    assert.equal(context.pages().length, 1)
+    assert.equal(await page.getByRole('alert').count(), 0)
+  }
+  assert.equal(await readFile(valid, 'utf8'), original)
+  assert.deepEqual(resultsRequests, [])
+})
+
 test('the results page edits, cancels, saves, and retains the draft on errors', async (t) => {
   const { app, source } = await fixture(t)
   const web = await serveInterface('127.0.0.1', 0)

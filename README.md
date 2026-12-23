@@ -24,17 +24,19 @@ Leave **URL (optional)** empty to generate from the prompt without a browser. Fi
 
 Select **Start** to run one generation job with the selected model settings. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
 
-**Open tests** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
+**Open tests for this run** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
 
 Each run creates a numbered pair in `results/`, such as `0001_tests.md` and `0001_log.txt`. The log records the generation settings, prompts, selected technique names, tool activity, request timings, token counts when available, and save outcomes. It redacts labeled credentials and URL query strings and records browser result summaries.
 
 ## Review and edit test cases
 
-Use **Open tests** for the current run or open `http://127.0.0.1:8080/tests?run=0001` with the desired run number. The page shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown. Editing becomes available when the run ends.
+Use **Open tests** to choose a `.md` file from any folder. The browser checks every test case against the [test case format](prompts/test-generation.md) before opening the viewer in a new tab. Invalid or unreadable files show an error in the workspace. If the browser blocks the new tab, select **Open selected tests in a new tab**.
+
+For a file from generation, select **Open tests for this run** or open `http://127.0.0.1:8080/tests?run=0001` with the desired run number. The viewer shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the displayed Markdown. Editing a file from an active run becomes available when the run ends.
 
 Select **Edit** in an expanded case to change its ID, title, preconditions, actions, and expected results. Enter one precondition per line and keep each action and expected result on one line. IDs must use the `TC-001` format and be unique in the file.
 
-**Save** writes the edited case to the Markdown file. **Cancel**, selecting **Edit** again, or leaving or reloading the page discards the edits. If the file changes before a save or the write fails, the page shows an error and keeps the edits in the editor.
+For a file chosen through the browser, **Save** downloads the entire updated Markdown file. For a file from generation, **Save** writes the edited case to the original Markdown file. **Cancel**, selecting **Edit** again, or leaving or reloading the page discards the unsaved edits. If a save fails, the page shows an error and keeps the edits in the editor.
 
 ## Browser exploration from the backend
 
@@ -46,7 +48,7 @@ Exploration uses the Chromium headless shell installed for the project's Playwri
 
 ## Architecture
 
-Vite builds the React and TypeScript frontend. Fastify serves the workspace at `/`, test cases at `/tests`, and the live log at `/log` on `127.0.0.1:8080`. The editor uses `/api/test-results` to read and update the selected Markdown file. Fastify checks the file revision and replaces the file atomically. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
+Vite builds the React and TypeScript frontend. Fastify serves the workspace at `/`, test cases at `/tests`, and the live log at `/log` on `127.0.0.1:8080`. Imported Markdown stays in browser memory. The editor uses `/api/test-results` for files from generation. Fastify checks the file revision and replaces the file atomically. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
 
 Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. During generation, the frontend polls Fastify once per second for live status and results.
 
