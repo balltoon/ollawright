@@ -73,6 +73,37 @@ function RefreshButton({ label }: { label: string }) {
 
 function App() {
   const { job, active, pending, loaded, error, submit } = useGeneration()
+  const [choosingTests, setChoosingTests] = useState(false)
+  const [openTestsError, setOpenTestsError] = useState('')
+
+  async function openTests() {
+    setOpenTestsError('')
+    const viewer = window.open('', '_blank')
+    if (!viewer) {
+      setOpenTestsError('Allow pop-ups for ollawright to open test cases in a new tab.')
+      return
+    }
+    viewer.opener = null
+    setChoosingTests(true)
+    try {
+      const response = await fetch('/api/test-results/choose', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      })
+      if (response.status === 204) {
+        viewer.close()
+        return
+      }
+      const result = await response.json()
+      if (!response.ok) throw new Error(result?.message ?? 'Could not open the system file dialog.')
+      viewer.location.replace(`/tests?${new URLSearchParams({ file: result.file })}`)
+    } catch (error) {
+      viewer.close()
+      setOpenTestsError(error instanceof Error ? error.message : 'Could not open the test cases.')
+    } finally {
+      setChoosingTests(false)
+    }
+  }
+
   return (
     <form className="workspace" onSubmit={(event) => {
       event.preventDefault()
@@ -93,15 +124,12 @@ function App() {
           <div className="action-group">
             <TechniquePicker />
             <RefreshButton label="Refresh test design techniques" />
-            <label className="application-url">
-              Application URL <span>(optional)</span>
-              <input name="applicationUrl" placeholder="example.com" spellCheck={false} autoComplete="off" />
-            </label>
+            <input className="application-url" name="applicationUrl" aria-label="Application URL"
+              placeholder="URL (optional)" spellCheck={false} autoComplete="off" />
           </div>
           <div className="action-group run-actions">
-            {job ? (
-              <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests</a>
-            ) : <button type="button" disabled>Open tests</button>}
+            <button type="button" disabled={choosingTests} onClick={openTests}>Open tests</button>
+            {job && <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests for this run</a>}
             {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
             <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
             <button type="button" disabled={pending || job?.status !== 'running'} onClick={() => void submit('/stop')}>Stop</button>
@@ -109,6 +137,7 @@ function App() {
           </div>
         </div>
 
+        {openTestsError && <p className="test-results-error" role="alert">{openTestsError}</p>}
         <GenerationStatus job={job} error={error} />
       </main>
     </form>

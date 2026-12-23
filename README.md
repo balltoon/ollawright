@@ -20,17 +20,19 @@ The workspace loads local models when it opens and selects the sole model automa
 
 Enter a prompt and optionally select techniques from **Test design techniques**. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list.
 
-Leave **Application URL** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
+Leave **URL (optional)** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
 
 Select **Start** to run one generation job with the selected model settings. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
 
-**Open tests** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
+**Open tests for this run** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
 
 Each run creates a numbered pair in `results/`, such as `0001_tests.md` and `0001_log.txt`. The log records the generation settings, prompts, selected technique names, tool activity, request timings, token counts when available, and save outcomes. It redacts labeled credentials and URL query strings and records browser result summaries.
 
 ## Review and edit test cases
 
-Use **Open tests** for the current run or open `http://127.0.0.1:8080/tests?run=0001` with the desired run number. The page shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown. Editing becomes available when the run ends.
+Use **Open tests** to select one Markdown file from the project's `results/` directory in the system file dialog. The dialog opens in `results/` and filters for `*.md` files. The selected file opens in a new tab. Windows and macOS use their built-in dialogs. Linux uses Zenity or KDialog from the desktop session.
+
+The viewer shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown. A file from an active run becomes editable when that run ends.
 
 Select **Edit** in an expanded case to change its ID, title, preconditions, actions, and expected results. Enter one precondition per line and keep each action and expected result on one line. IDs must use the `TC-001` format and be unique in the file.
 
