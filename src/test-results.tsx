@@ -1,18 +1,10 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import type { ManualTestCase } from '../runtime/manual-test-cases.ts'
 import type { TestDocument } from '../runtime/test-results.ts'
+import { requestJson, useLiveDocument } from './live-document.ts'
 import './test-results.css'
 
-const endpoint = '/api/test-results'
-
-async function requestDocument(options?: RequestInit): Promise<TestDocument> {
-  const response = await fetch(endpoint, options)
-  if (!response.ok) {
-    const error = await response.json().catch(() => undefined) as { message?: string } | undefined
-    throw new Error(error?.message ?? 'Request failed.')
-  }
-  return response.json()
-}
+const endpoint = `/api/test-results${window.location.search}`
 
 function downloadTests({ filename, markdown }: TestDocument) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
@@ -23,9 +15,10 @@ function downloadTests({ filename, markdown }: TestDocument) {
   URL.revokeObjectURL(url)
 }
 
-function TestCaseRow({ test, revision, onSaved }: {
+function TestCaseRow({ test, revision, active, onSaved }: {
   test: ManualTestCase
   revision: string
+  active: boolean
   onSaved: (document: TestDocument) => void
 }) {
   const detailsId = useId()
@@ -59,7 +52,7 @@ function TestCaseRow({ test, revision, onSaved }: {
     setSaving(true)
     setError('')
     try {
-      const updated = await requestDocument({
+      const updated = await requestJson<TestDocument>(endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -92,9 +85,9 @@ function TestCaseRow({ test, revision, onSaved }: {
         </button>
       </div>
       <div className="test-case-details" id={detailsId} hidden={!expanded}>
-        <div className="test-case-actions">
+        {!active && <div className="test-case-actions">
           <button type="button" aria-pressed={Boolean(draft)} disabled={saving} onClick={toggleEdit}>Edit</button>
-        </div>
+        </div>}
         {draft ? (
           <fieldset className="test-case-fields" disabled={saving}>
             <div className="test-case-heading-fields">
@@ -160,18 +153,7 @@ function TestCaseRow({ test, revision, onSaved }: {
 }
 
 export function TestResults() {
-  const [document, setDocument] = useState<TestDocument>()
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void requestDocument({ signal: controller.signal }).then(setDocument).catch((error: unknown) => {
-      if (!controller.signal.aborted) {
-        setError(error instanceof Error ? error.message : 'Could not open the test file.')
-      }
-    })
-    return () => controller.abort()
-  }, [])
+  const { document, setDocument, error } = useLiveDocument<TestDocument>(endpoint)
 
   return (
     <main className="test-results">
@@ -182,18 +164,18 @@ export function TestResults() {
         </div>
         {document && <button type="button" onClick={() => downloadTests(document)}>Download tests</button>}
       </header>
+      {error && <p className="test-results-error" role="alert">{error}</p>}
       {document ? (
         <>
           <p className="test-case-count">{document.tests.length} {document.tests.length === 1 ? 'test case' : 'test cases'}</p>
-          <section className="test-case-list" aria-label="Test cases">
+          {document.active && <p className="test-case-count" role="status">Updating during generation. Editing is available when generation ends.</p>}
+          {document.tests.length > 0 && <section className="test-case-list" aria-label="Test cases">
             {document.tests.map((test, index) => (
-              <TestCaseRow key={index} test={test} revision={document.revision} onSaved={setDocument} />
+              <TestCaseRow key={index} test={test} revision={document.revision} active={document.active} onSaved={setDocument} />
             ))}
-          </section>
+          </section>}
         </>
-      ) : error ? (
-        <p className="test-results-error" role="alert">{error}</p>
-      ) : (
+      ) : !error && (
         <p className="test-case-count" role="status">Loading test cases…</p>
       )}
     </main>

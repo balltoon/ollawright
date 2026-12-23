@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
+import { GenerationLog, GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
 import './styles.css'
 
-const techniques = Object.values(import.meta.glob<string>('../few-shots/*.md', {
+const techniques = Object.entries(import.meta.glob<string>('../few-shots/*.md', {
   eager: true,
   import: 'default',
   query: '?raw',
 }))
-  .map((document) => document.split('\n', 1)[0].slice(2).trim())
-  .sort((left, right) => left.localeCompare(right, 'en'))
+  .map(([path, document]) => ({ filename: path.split('/').at(-1)!, name: document.split('\n', 1)[0].slice(2).trim() }))
+  .sort((left, right) => left.name.localeCompare(right.name, 'en'))
 
 function TechniquePicker() {
   const picker = useRef<HTMLDetailsElement>(null)
@@ -44,19 +45,21 @@ function TechniquePicker() {
         {selected.length > 0 && <span className="selection-count">{selected.length} selected</span>}
       </summary>
       <div className="technique-options" role="group" aria-label="Test design techniques">
-        {techniques.map((technique) => (
-          <label key={technique}>
+        {techniques.map(({ filename, name }) => (
+          <label key={filename}>
             <input
               type="checkbox"
-              checked={selected.includes(technique)}
+              name="technique"
+              value={filename}
+              checked={selected.includes(filename)}
               onChange={(event) => {
                 const checked = event.currentTarget.checked
                 setSelected((previous) => checked
-                  ? [...previous, technique]
-                  : previous.filter((name) => name !== technique))
+                  ? [...previous, filename]
+                  : previous.filter((item) => item !== filename))
               }}
             />
-            {technique}
+            {name}
           </label>
         ))}
       </div>
@@ -68,9 +71,13 @@ function RefreshButton({ label }: { label: string }) {
   return <button type="button" className="refresh" aria-label={label} title={label} disabled>↻</button>
 }
 
-function App({ results }: { results?: string }) {
+function App() {
+  const { job, active, pending, loaded, error, submit } = useGeneration()
   return (
-    <div className="workspace">
+    <form className="workspace" onSubmit={(event) => {
+      event.preventDefault()
+      if (loaded && !pending && !active) void submit('/start', new FormData(event.currentTarget))
+    }}>
       <header className="toolbar">
         <h1>ollawright</h1>
         <ModelSettings />
@@ -79,33 +86,36 @@ function App({ results }: { results?: string }) {
       <main>
         <div className="prompt-editor">
           <label htmlFor="prompt">Prompt</label>
-          <textarea id="prompt" placeholder="Describe the tests you want to generate…" spellCheck={false} />
+          <textarea id="prompt" name="prompt" placeholder="Describe the tests you want to generate…" spellCheck={false} required />
         </div>
 
         <div className="actions">
           <div className="action-group">
             <TechniquePicker />
             <RefreshButton label="Refresh test design techniques" />
+            <label className="application-url">
+              Application URL <span>(optional)</span>
+              <input name="applicationUrl" placeholder="example.com" spellCheck={false} autoComplete="off" />
+            </label>
           </div>
           <div className="action-group run-actions">
-            <button type="button" disabled>Open tests</button>
-            <button type="button" className="primary" disabled>Start</button>
-            <button type="button" disabled>Stop</button>
-            <span className="timer" role="timer" aria-label="Generation time">00:00</span>
+            {job ? (
+              <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests</a>
+            ) : <button type="button" disabled>Open tests</button>}
+            {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
+            <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
+            <button type="button" disabled={pending || job?.status !== 'running'} onClick={() => void submit('/stop')}>Stop</button>
+            <GenerationTimer job={job} />
           </div>
         </div>
 
-        {results && (
-          <section className="results" aria-labelledby="results-heading">
-            <h2 id="results-heading">Results</h2>
-            <pre>{results}</pre>
-          </section>
-        )}
+        <GenerationStatus job={job} error={error} />
       </main>
-    </div>
+    </form>
   )
 }
 
 const root = document.getElementById('root')
 if (!root) throw new Error('The application root is missing.')
-createRoot(root).render(window.location.pathname === '/tests' ? <TestResults /> : <App />)
+const page = window.location.pathname
+createRoot(root).render(page === '/tests' ? <TestResults /> : page === '/log' ? <GenerationLog /> : <App />)

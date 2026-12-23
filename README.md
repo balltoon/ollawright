@@ -1,6 +1,6 @@
 # ollawright
 
-ollawright is a local application for designing manual functional test cases. It provides a dark workspace for editing prompts, choosing [test design techniques](few-shots/), and reviewing manual test cases.
+ollawright generates and edits manual functional test cases using local Ollama models. It can explore an application in a browser when a task includes an application address.
 
 ## Start and stop
 
@@ -8,7 +8,7 @@ Use Node.js 24.12.0 or newer and npm 11 or newer. From the repository root, run 
 
 Open the printed address in your browser. The server continues to run after the terminal closes. Running `npm start` again reports the address of the existing instance. If another application owns port 8080, startup reports the conflict.
 
-For model settings, start [Ollama](https://ollama.com/download) with at least one local model installed. ollawright connects to `http://127.0.0.1:11434`.
+Start [Ollama](https://ollama.com/download) with at least one local model that supports tool calling. ollawright connects to `http://127.0.0.1:11434`.
 
 Run `npm stop` from the repository root to stop this instance and release its port. To restart, run `npm stop` followed by `npm start`. On Windows, use `npm.cmd start` and `npm.cmd stop` if the PowerShell execution policy blocks `npm.ps1`.
 
@@ -18,13 +18,19 @@ The workspace loads local models when it opens and selects the sole model automa
 
 **Thinking** shows the values reported by the selected model. **Context window** offers sizes that double from 32K up to the model's reported maximum and includes the exact maximum. The initial selection is 128K when available, or the largest offered size. If the reported maximum is unknown or below 32K, the control shows **No supported window**.
 
-Enter or paste a prompt. Open **Test design techniques** to select multiple techniques. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list. Technique names come from the Markdown headings and are refreshed on a new build.
+Enter a prompt and optionally select techniques from **Test design techniques**. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list.
 
-**Refresh test design techniques**, **Open tests**, and generation controls are disabled in this version. Prompts and technique selections are held in the current page. The repository also contains the [manual test case format](TEST_CASE_FORMAT.md).
+Leave **Application URL** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
+
+Select **Start** to run one generation job with the selected model settings. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
+
+**Open tests** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
+
+Each run creates a numbered pair in `results/`, such as `0001_tests.md` and `0001_log.txt`. The log records the generation settings, prompts, selected technique names, tool activity, request timings, token counts when available, and save outcomes. It redacts labeled credentials and URL query strings and records browser result summaries.
 
 ## Review and edit test cases
 
-Open `http://127.0.0.1:8080/tests` to view `results/0001_tests.md`. The page shows the test case count and starts with every case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown.
+Use **Open tests** for the current run or open `http://127.0.0.1:8080/tests?run=0001` with the desired run number. The page shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown. Editing becomes available when the run ends.
 
 Select **Edit** in an expanded case to change its ID, title, preconditions, actions, and expected results. Enter one precondition per line and keep each action and expected result on one line. IDs must use the `TC-001` format and be unique in the file.
 
@@ -32,7 +38,7 @@ Select **Edit** in an expanded case to change its ID, title, preconditions, acti
 
 ## Browser exploration from the backend
 
-Backend callers use `app.explore(task, { signal, onEvent })` with an authorized application URL, the prompt containing that URL, and the selected model, thinking mode, and context window. The promise resolves with the final answer. The callback receives content fragments, browser calls and results, operation times, token counts when Ollama provides them, and the outcome. The supplied abort signal cancels the job. Application shutdown also cancels active jobs.
+Backend callers use `app.explore(task, { signal, onEvent })` with a separate authorized application URL, a prompt, and the selected model, thinking mode, and context window. The promise resolves with the final answer. The callback receives content fragments, browser calls and results, operation times, token counts when Ollama provides them, and the outcome. The supplied abort signal cancels the job. Application shutdown also cancels active jobs.
 
 Each job opens a fresh headless Chromium session. Cookies, pages, and tabs are shared across tool calls within that job. Navigation, redirects, and browser requests stay on the supplied HTTP or HTTPS origin, so external sign-in pages and assets on other origins are outside the job's scope. Browser tools support page interaction, forms, snapshots, screenshots for image-capable models, and console and network inspection. Tools for arbitrary code, request modification, and local file access are excluded. Job-owned browser resources and temporary tool files are released at the end of the job.
 
@@ -40,8 +46,8 @@ Exploration uses the Chromium headless shell installed for the project's Playwri
 
 ## Architecture
 
-Vite builds the React and TypeScript frontend. Fastify serves the same build at `/` for the workspace and `/tests` for the test case editor on `127.0.0.1:8080`. The editor uses `/api/test-results` to read the Markdown and submit a single-case edit. Fastify checks the file revision and replaces the file atomically after updating the selected case. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
+Vite builds the React and TypeScript frontend. Fastify serves the workspace at `/`, test cases at `/tests`, and the live log at `/log` on `127.0.0.1:8080`. The editor uses `/api/test-results` to read and update the selected Markdown file. Fastify checks the file revision and replaces the file atomically. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
 
-Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models and read metadata without inference. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. The workspace does not poll Ollama or retry requests automatically.
+Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. During generation, the frontend polls Fastify once per second for live status and results.
 
-Browser exploration connects the official Playwright MCP server and MCP client inside the backend through `InMemoryTransport`. The backend adapts the reported tool schemas for local Ollama, streams `POST /api/chat`, and sends tool results and screenshot images back in the job's message history. The model chooses which browser tools to call and in what order.
+Generation uses one message history with streaming `POST /api/chat`. The `save_test_case` tool validates one complete Markdown case at a time and saves it immediately. When browser exploration is enabled, Fastify connects the official Playwright MCP server and client through `InMemoryTransport`. The model chooses subsequent browser actions and receives tool results in the same history.

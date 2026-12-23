@@ -5,8 +5,8 @@ export interface ManualTestCase {
   steps: { action: string; expectedResult: string }[]
 }
 
-const testId = /^TC-(?!000)[0-9]{3}$/
-const heading = /^### (TC-[0-9]{3}) — (.+)$/gm
+const testId = /^TC-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$/
+const heading = /^### (TC-[0-9]+) — (.*)$/gm
 const tableHeader = '| # | Action | Expected Result |'
 const tableDivider = '|---|--------|-----------------|'
 const preconditionsHeading = '**Preconditions:**'
@@ -16,11 +16,16 @@ export function parseTestCases(markdown: string) {
   const bomLength = markdown.startsWith('\uFEFF') ? 1 : 0
   const headings = [...markdown.slice(bomLength).matchAll(heading)]
   const ids = new Set<string>()
-  const invalidFormat = () => new Error('The file does not follow the manual test case format.')
-  if (!headings.length || markdown.slice(bomLength, headings[0].index + bomLength).trim()) throw invalidFormat()
+  if (!headings.length || markdown.slice(bomLength, headings[0].index + bomLength).trim()) {
+    throw new Error('Start with a test case heading in the format ### TC-001 — Title.')
+  }
 
   return headings.map((match, index) => {
     const [, id, title] = match
+    if (!testId.test(id)) throw new Error('Use a positive test case ID in the format TC-001.')
+    if (!title.trim()) throw new Error('The test case title is empty.')
+    if (ids.has(id)) throw new Error('Test case IDs must be unique.')
+    ids.add(id)
     const start = match.index + bomLength
     const endOfBlock = headings[index + 1]?.index
     const block = markdown.slice(start, endOfBlock === undefined ? undefined : endOfBlock + bomLength)
@@ -31,27 +36,26 @@ export function parseTestCases(markdown: string) {
 
     if (lines[0] === preconditionsHeading) {
       stepsStart = lines.indexOf(stepsHeading)
-      if (stepsStart < 2) throw invalidFormat()
+      if (stepsStart < 2) throw new Error('Add a precondition and the Steps section, or omit Preconditions.')
       for (const line of lines.slice(1, stepsStart)) {
-        if (!line.startsWith('- ') || !line.slice(2).trim()) throw invalidFormat()
+        if (!line.startsWith('- ') || !line.slice(2).trim()) throw new Error('Use a nonempty bullet for each precondition.')
         preconditions.push(line.slice(2).trim())
       }
     }
 
     const [stepsLabel, header, divider, ...rows] = lines.slice(stepsStart)
-    if (!testId.test(id) || !title.trim() || ids.has(id) || stepsLabel !== stepsHeading ||
+    if (stepsLabel !== stepsHeading ||
       !/^\|\s*#\s*\|\s*Action\s*\|\s*Expected Result\s*\|$/.test(header) ||
-      !/^\|\s*-{3,}\s*\|\s*-{3,}\s*\|\s*-{3,}\s*\|$/.test(divider) ||
-      !rows.length) {
-      throw invalidFormat()
+      !/^\|\s*-{3,}\s*\|\s*-{3,}\s*\|\s*-{3,}\s*\|$/.test(divider)) {
+      throw new Error('Use the Steps section and a Markdown table with #, Action, and Expected Result columns.')
     }
-    ids.add(id)
+    if (!rows.length) throw new Error('Add at least one step with an action and an expected result.')
 
     const steps = rows.map((row, step) => {
       const cells = row.split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'))
       const [before, number, action, expectedResult, after] = cells
       if (cells.length !== 5 || before || after || number !== String(step + 1) || !action || !expectedResult) {
-        throw invalidFormat()
+        throw new Error(`Step ${step + 1} must have its sequential number, an action, and an expected result on one row. Escape pipes inside cells.`)
       }
       return { action, expectedResult }
     })

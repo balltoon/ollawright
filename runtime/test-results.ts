@@ -1,12 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { lstat, open, readFile, rename, unlink } from 'node:fs/promises'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { formatTestCase, parseTestCases, validateTestCase } from './manual-test-cases.ts'
 import type { ManualTestCase } from './manual-test-cases.ts'
+import { readResultFile, replaceTestMarkdown, resultsDirectory, runId } from './result-files.ts'
 
-const filename = '0001_tests.md'
 const revisionOf = (markdown: string) => createHash('sha256').update(markdown).digest('hex')
 
 interface EditRequest {
@@ -15,53 +12,51 @@ interface EditRequest {
   test: ManualTestCase
 }
 
-function testDocument(markdown: string) {
+function testDocument(filename: string, markdown: string, active: boolean) {
   return {
     filename,
     markdown,
     revision: revisionOf(markdown),
-    tests: parseTestCases(markdown).map(({ test }) => test),
+    tests: markdown.trim() ? parseTestCases(markdown).map(({ test }) => test) : [],
+    active,
   }
 }
 
 export type TestDocument = ReturnType<typeof testDocument>
 
-export function registerTestResultsRoutes(app: FastifyInstance, directory = new URL('../results/', import.meta.url)) {
-  const source = new URL(filename, directory)
-  const sourceDirectory = dirname(fileURLToPath(source))
-  let saving = false
+export function registerTestResultsRoutes(app: FastifyInstance, directory = resultsDirectory, isActive = (_id: string) => false) {
+  const saving = new Set<string>()
 
-  async function readSource() {
-    if (!(await lstat(sourceDirectory)).isDirectory() || !(await lstat(source)).isFile()) {
-      throw new Error('The test file must be a regular file in results/.')
-    }
-    const bytes = await readFile(source)
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-  }
-
-  app.get('/api/test-results', async (request, reply) => {
+  app.get<{ Querystring: { run?: string } }>('/api/test-results', async (request, reply) => {
+    const { run = '0001' } = request.query
+    if (typeof run !== 'string' || !runId.test(run)) return reply.code(400).send({ message: 'Invalid result number.' })
+    const filename = `${run}_tests.md`
+    const active = isActive(run)
     reply.header('Cache-Control', 'no-store')
     try {
-      return testDocument(await readSource())
+      return testDocument(filename, await readResultFile(new URL(filename, directory)), active)
     } catch (error) {
       request.log.error(error)
       return reply.code(500).send({ message: `Could not open ${filename} in results/. Check that it exists and follows the manual test case format.` })
     }
   })
 
-  app.put<{ Body: EditRequest }>('/api/test-results', async (request, reply) => {
+  app.put<{ Body: EditRequest; Querystring: { run?: string } }>('/api/test-results', async (request, reply) => {
+    const { run = '0001' } = request.query
+    if (typeof run !== 'string' || !runId.test(run)) return reply.code(400).send({ message: 'Invalid result number.' })
+    const filename = `${run}_tests.md`
+    const source = new URL(filename, directory)
     const edit = request.body
     if (typeof edit?.revision !== 'string' || typeof edit.originalId !== 'string') {
       return reply.code(400).send({ message: 'The test case or file revision is missing.' })
     }
-    if (saving) return reply.code(409).send({ message: 'Another save is in progress. Try again.' })
-    saving = true
+    if (isActive(run)) return reply.code(409).send({ message: 'Editing is available after generation ends.' })
+    if (saving.has(run)) return reply.code(409).send({ message: 'Another save is in progress. Try again.' })
+    saving.add(run)
     const conflict = { message: 'The Markdown file changed. Your edits are still here.' }
-    const temporary = new URL(`.${filename}.${randomUUID()}.tmp`, directory)
-    let removeTemporary = false
 
     try {
-      const markdown = await readSource()
+      const markdown = await readResultFile(source)
       if (revisionOf(markdown) !== edit.revision) {
         return reply.code(409).send(conflict)
       }
@@ -77,27 +72,16 @@ export function registerTestResultsRoutes(app: FastifyInstance, directory = new 
       const { start, end, test } = selected
       const newline = markdown.slice(start, end).includes('\r\n') ? '\r\n' : '\n'
       const replacement = formatTestCase(edit.test, newline)
-      if (replacement === formatTestCase(test, newline)) return testDocument(markdown)
+      if (replacement === formatTestCase(test, newline)) return testDocument(filename, markdown, false)
 
-      const updated = testDocument(markdown.slice(0, start) + replacement + markdown.slice(end))
-      const file = await open(temporary, 'wx')
-      removeTemporary = true
-      try {
-        await file.writeFile(updated.markdown, 'utf8')
-        await file.sync()
-      } finally {
-        await file.close()
-      }
-      if (await readSource() !== markdown) return reply.code(409).send(conflict)
-      await rename(temporary, source)
-      removeTemporary = false
+      const updated = testDocument(filename, markdown.slice(0, start) + replacement + markdown.slice(end), false)
+      if (!await replaceTestMarkdown(source, markdown, updated.markdown)) return reply.code(409).send(conflict)
       return updated
     } catch (error) {
       request.log.error(error)
       return reply.code(500).send({ message: `Could not write ${filename}. Check that the file is available and writable.` })
     } finally {
-      if (removeTemporary) await unlink(temporary).catch((error) => request.log.error(error))
-      saving = false
+      saving.delete(run)
     }
   })
 }

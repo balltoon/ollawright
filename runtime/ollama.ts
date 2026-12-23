@@ -82,7 +82,7 @@ export async function checkExplorationModel(model: string, signal: AbortSignal) 
 
 export type ToolCall = { function: { name: string; arguments: Record<string, unknown>; index?: number } }
 export type ChatMessage =
-  | { role: 'user'; content: string }
+  | { role: 'system' | 'user'; content: string }
   | { role: 'assistant'; content: string; thinking?: string; tool_calls?: ToolCall[] }
   | { role: 'tool'; tool_name: string; content: string; images?: string[] }
 
@@ -110,8 +110,8 @@ export async function* streamChat(body: {
     signal,
   })
   if (!response.ok || !response.body) {
-    const result = await response.text()
-    throw new Error(`Ollama chat returned HTTP ${response.status}${result ? ` (${result})` : ''}.`)
+    await response.body?.cancel()
+    throw new Error(`Ollama chat returned HTTP ${response.status}.`)
   }
 
   let pending = ''

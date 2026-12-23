@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -19,12 +20,20 @@ const browserTools = new Set([
 ])
 
 export function applicationUrl(value: string) {
-  const url = new URL(value)
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      !/^(?:[a-z0-9_][a-z0-9_.-]*|\[[0-9a-f:]+\])$/i.test(url.hostname)) {
-    throw new Error('The application URL must be an HTTP or HTTPS address without embedded credentials.')
-  }
-  return url
+  const address = value.trim()
+  const explicit = /^https?:\/\/[^/?#\\]/i.test(address)
+  const invalid = new Error('Enter a valid HTTP or HTTPS Application URL without embedded credentials.')
+  if (!address || /^[/?#]/.test(address) || /[\\\r\n\t]/.test(address) ||
+    (!explicit && /^(?:[a-z][a-z\d+.-]*:)(?!\d+(?:[/?#]|$))/i.test(address))) throw invalid
+  const candidate = isIP(address) === 6 ? `[${address}]` : address
+  const url = URL.parse(explicit ? candidate : `http://${candidate}`)
+  if (!url || url.username || url.password) throw invalid
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const ip = isIP(host)
+  if (!ip && !host.replace(/\.$/, '').split('.').every((label) =>
+    /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/i.test(label))) throw invalid
+  // Parse with the final scheme to preserve explicit ports such as example.com:80.
+  return !explicit && !/^localhost\.?$/i.test(host) && !ip ? new URL(`https://${candidate}`) : url
 }
 
 function publicSchema({ name, inputSchema }: Tool) {
@@ -35,14 +44,14 @@ function publicSchema({ name, inputSchema }: Tool) {
   return { ...inputSchema, properties }
 }
 
-type BrowserTools = {
+export type ToolSession = {
   tools: { type: 'function'; function: { name: string; description?: string; parameters: Tool['inputSchema'] } }[]
   callTool: (name: string, args: Record<string, unknown>) => Promise<CallToolResult>
 }
 
 type McpBrowserContext = Awaited<ReturnType<NonNullable<Parameters<typeof createConnection>[1]>>>
 
-export async function withBrowserTools<T>(url: URL, vision: boolean, signal: AbortSignal, run: (browser: BrowserTools) => Promise<T>) {
+export async function withBrowserTools<T>(url: URL, vision: boolean, signal: AbortSignal, run: (browser: ToolSession) => Promise<T>) {
   signal.throwIfAborted()
   const outputDir = await mkdtemp(join(tmpdir(), 'ollawright-browser-'))
   try {
@@ -113,7 +122,7 @@ export async function withBrowserTools<T>(url: URL, vision: boolean, signal: Abo
               throw new Error('File paths and additional browser contexts are unavailable.')
             }
             if ((name === 'browser_navigate' || name === 'browser_tabs') && args.url !== undefined &&
-                (typeof args.url !== 'string' || applicationUrl(args.url).origin !== url.origin)) {
+                (typeof args.url !== 'string' || !/^https?:\/\//i.test(args.url) || applicationUrl(args.url).origin !== url.origin)) {
               throw new Error(`Navigation must stay within ${url.origin}.`)
             }
             const result = await client.callTool({ name, arguments: args }, CallToolResultSchema, { signal })

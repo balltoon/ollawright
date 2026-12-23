@@ -69,7 +69,7 @@ main {
   padding-top: 20px;
 }
 
-.prompt-editor, .results {
+.prompt-editor {
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -78,7 +78,7 @@ main {
 }
 
 .prompt-editor { flex: 1; }
-.prompt-editor label, .results h2 {
+.prompt-editor label {
   margin: 0;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
@@ -86,7 +86,7 @@ main {
   font-weight: 600;
 }
 
-textarea, .results pre {
+textarea, .generation-log {
   margin: 0;
   padding: 16px;
   font: 14px/1.65 'Cascadia Mono', Consolas, monospace;
@@ -106,11 +106,12 @@ textarea {
 }
 
 textarea::placeholder { color: var(--muted); }
-.results pre { white-space: pre-wrap; }
+.generation-log { white-space: pre-wrap; padding-inline: 0; }
+.generation-status p { margin: 0; overflow-wrap: anywhere; }
 
 .actions { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .action-group { flex-wrap: wrap; }
-button, select, summary {
+button, select, summary, .control-link, .application-url input {
   height: var(--control-height);
   padding-inline: 12px;
   border: 1px solid var(--border);
@@ -120,6 +121,12 @@ button, select, summary {
   font: inherit;
   white-space: nowrap;
 }
+
+.application-url { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.application-url span { color: var(--muted); }
+.application-url input { width: min(220px, 100%); }
+.control-link { display: inline-flex; align-items: center; text-decoration: none; }
+.control-link:hover, .run-actions button:enabled:hover { border-color: var(--accent); }
 
 :is(button, select):disabled { color: var(--muted); opacity: .75; cursor: not-allowed; }
 .refresh { width: var(--control-height); padding: 0; font-size: 19px; }
