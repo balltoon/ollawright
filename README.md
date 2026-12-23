@@ -30,7 +30,7 @@ Each run creates a numbered pair in `results/`, such as `0001_tests.md` and `000
 
 ## Review and edit test cases
 
-Use **Open tests** to choose a `.md` file from any folder. The browser checks every test case against the [test case format](prompts/test-generation.md) before opening the viewer in a new tab. Invalid or unreadable files show an error in the workspace. If the browser blocks the new tab, select **Open selected tests in a new tab**.
+Use **Open tests** to choose a `.md` file from any folder. The browser checks every test case against the [test case format](prompts/test-generation.md). When the button changes to **Open selected tests**, select it to open the viewer in a new tab. Invalid or unreadable files show an error in the workspace.
 
 For a file from generation, select **Open tests for this run** or open `http://127.0.0.1:8080/tests?run=0001` with the desired run number. The viewer shows the test case count and starts with each case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the displayed Markdown. Editing a file from an active run becomes available when the run ends.
 

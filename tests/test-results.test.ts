@@ -103,6 +103,13 @@ test('Open tests validates browser files before opening a tab and saves edits by
   const page = await context.newPage()
   await page.goto(web.listeningOrigin)
   const button = page.getByRole('button', { name: 'Open tests', exact: true })
+  const selectedButton = page.getByRole('button', { name: 'Open selected tests', exact: true })
+  async function checkHover(control: typeof button) {
+    await control.hover()
+    const color = await control.evaluate((element) => getComputedStyle(element).borderTopColor)
+    assert.equal(color, 'rgb(179, 163, 255)')
+  }
+  await checkHover(button)
   async function choose() {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
     assert.equal(context.pages().length, 1)
@@ -125,7 +132,11 @@ test('Open tests validates browser files before opening a tab and saves edits by
 
   for (const edit of [true, false]) {
     const chooser = await choose()
-    const [viewer] = await Promise.all([context.waitForEvent('page'), chooser.setFiles(valid)])
+    await chooser.setFiles(valid)
+    await checkHover(selectedButton)
+    assert.equal(context.pages().length, 1)
+    const [viewer] = await Promise.all([context.waitForEvent('page'), selectedButton.click()])
+    await button.waitFor()
     await viewer.getByRole('heading', { name: 'Selected tests.md' }).waitFor()
     await viewer.waitForURL(`${web.listeningOrigin}/tests`)
     await viewer.getByText('2 test cases', { exact: true }).waitFor()

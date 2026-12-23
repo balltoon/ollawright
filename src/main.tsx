@@ -85,7 +85,15 @@ function App() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [readingFile, setReadingFile] = useState(false)
   const [fileError, setFileError] = useState('')
-  const [blockedImport, setBlockedImport] = useState<string>()
+  const [selectedImport, setSelectedImport] = useState<string>()
+
+  function handleOpenTests() {
+    if (!selectedImport) {
+      fileInput.current?.click()
+      return
+    }
+    if (openTestTab(selectedImport)) setSelectedImport(undefined)
+  }
 
   async function importTests(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget
@@ -94,10 +102,6 @@ function App() {
     if (!file) return
 
     setFileError('')
-    if (blockedImport) {
-      URL.revokeObjectURL(blockedImport)
-      setBlockedImport(undefined)
-    }
     setReadingFile(true)
     try {
       if (!/\.md$/i.test(file.name)) throw new Error('Unsupported file extension.')
@@ -107,7 +111,7 @@ function App() {
         revision: '0', active: false,
       }
       const url = URL.createObjectURL(new Blob([JSON.stringify(document)], { type: 'application/json' }))
-      if (!openTestTab(url)) setBlockedImport(url)
+      setSelectedImport(url)
     } catch {
       setFileError('Unable to open file. Invalid or unreadable test case file.')
     } finally {
@@ -140,7 +144,9 @@ function App() {
           </div>
           <div className="action-group run-actions">
             <input ref={fileInput} type="file" accept=".md" hidden onChange={importTests} />
-            <button type="button" disabled={readingFile} onClick={() => fileInput.current?.click()}>Open tests</button>
+            <button type="button" disabled={readingFile} onClick={handleOpenTests}>
+              {selectedImport ? 'Open selected tests' : 'Open tests'}
+            </button>
             {job && <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests for this run</a>}
             {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
             <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
@@ -150,13 +156,6 @@ function App() {
         </div>
 
         {fileError && <p className="test-results-error" role="alert">{fileError}</p>}
-        {blockedImport && (
-          <div>
-            <button type="button" onClick={() => { if (openTestTab(blockedImport)) setBlockedImport(undefined) }}>
-              Open selected tests in a new tab
-            </button>
-          </div>
-        )}
         <GenerationStatus job={job} error={error} />
       </main>
     </form>
