@@ -94,7 +94,6 @@ export function GenerationStatus({ job, error }: { job: GenerationJob | null; er
     running: 'Generating…', stopping: 'Stopping…', completed: 'Generation completed.',
     cancelled: 'Generation stopped.', error: 'Generation failed.', empty: 'Generation ended without results.',
   }
-  if (!job && !error) return null
   return (
     <div className="generation-status">
       {error && <p className="test-results-error" role="alert">{error}</p>}

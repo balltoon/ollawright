@@ -22,7 +22,7 @@ Enter a prompt and optionally select techniques from **Test design techniques**.
 
 Leave **URL (optional)** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
 
-Select **Start** to run one generation job with the selected model settings. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
+Select **Start** to run one generation job with the selected model settings. The button changes to **Stop** while the job is running. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
 
 **Open tests for this run** and **Open log** open live views in separate tabs. Closing the workspace leaves the job running. **Stop** cancels the model request and browser session and keeps the test cases already saved. The workspace reports the final count, elapsed time, and outcome.
 
@@ -44,7 +44,7 @@ Backend callers use `app.explore(task, { signal, onEvent })` with a separate aut
 
 Each job opens a fresh headless Chromium session. Cookies, pages, and tabs are shared across tool calls within that job. Navigation, redirects, and browser requests stay on the supplied HTTP or HTTPS origin, so external sign-in pages and assets on other origins are outside the job's scope. Browser tools support page interaction, forms, snapshots, screenshots for image-capable models, and console and network inspection. Tools for arbitrary code, request modification, and local file access are excluded. Job-owned browser resources and temporary tool files are released at the end of the job.
 
-Exploration uses the Chromium headless shell installed for the project's Playwright version. If Chromium is missing, install it with `npm exec -- playwright install chromium --only-shell`.
+On Windows, exploration uses the full Chromium build in headless mode. On macOS and Linux, it uses Chromium Headless Shell. If the browser is missing, use `npm exec -- playwright install chromium --no-shell` on Windows or `npm exec -- playwright install chromium --only-shell` on macOS and Linux.
 
 ## Architecture
 

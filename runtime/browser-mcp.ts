@@ -59,6 +59,8 @@ export async function withBrowserTools<T>(url: URL, vision: boolean, signal: Abo
     const websocket = url.protocol === 'https:' ? 'wss' : 'ws'
     const browser = await chromium.launch({
       headless: true,
+      // The Windows headless shell is a console executable and can open a terminal.
+      channel: process.platform === 'win32' ? 'chromium' : undefined,
       handleSIGINT: false,
       handleSIGTERM: false,
       handleSIGHUP: false,

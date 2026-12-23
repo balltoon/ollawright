@@ -107,6 +107,7 @@ textarea {
 
 textarea::placeholder { color: var(--muted); }
 .generation-log { white-space: pre-wrap; padding-inline: 0; }
+.generation-status { min-height: 1lh; }
 .generation-status p { margin: 0; overflow-wrap: anywhere; }
 
 .actions { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -129,6 +130,7 @@ button, select, summary, .control-link, .application-url {
 :is(button, select):disabled { color: var(--muted); opacity: .75; cursor: not-allowed; }
 .refresh { width: var(--control-height); padding: 0; font-size: 19px; }
 button.primary { color: #ddd5ff; background: #382b65; border-color: #685598; }
+.generation-toggle { width: 64px; }
 .timer { min-width: 50px; text-align: right; color: var(--muted); font: 14px Consolas, monospace; }
 
 .technique-picker { position: relative; }

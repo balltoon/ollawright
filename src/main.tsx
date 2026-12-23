@@ -149,8 +149,14 @@ function App() {
             </button>
             {job && <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests for this run</a>}
             {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
-            <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
-            <button type="button" disabled={pending || job?.status !== 'running'} onClick={() => void submit('/stop')}>Stop</button>
+            <button
+              type={active ? 'button' : 'submit'}
+              className="primary generation-toggle"
+              disabled={!loaded || pending || job?.status === 'stopping'}
+              onClick={active ? () => void submit('/stop') : undefined}
+            >
+              {active ? 'Stop' : 'Start'}
+            </button>
             <GenerationTimer job={job} />
           </div>
         </div>
