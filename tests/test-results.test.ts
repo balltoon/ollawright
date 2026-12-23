@@ -28,6 +28,7 @@ const second = first.replace('TC-001 — Первый тест', 'TC-002 — Sec
 const separator = '\r\n \r\n\r\n'
 const original = '\uFEFF' + first + separator + second + '\r\n'
 const endpoint = '/api/test-results'
+const runEndpoint = `${endpoint}?run=0001`
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'ollawright-test-results-'))
@@ -47,14 +48,14 @@ async function fixture(t: TestContext) {
 
 test('the results API edits one case and rejects invalid IDs, duplicates, and stale revisions', async (t) => {
   const { app, source, log, directory } = await fixture(t)
-  const opened = await app.inject({ url: endpoint })
+  const opened = await app.inject({ url: runEndpoint })
   assert.equal(opened.statusCode, 200)
   const document = opened.json<TestDocument>()
   const [editable] = document.tests
   assert.equal(editable.steps[0].action, 'Open A | B')
-  const save = (id: string) => app.inject({
+  const save = (id: string, url = runEndpoint) => app.inject({
     method: 'PUT',
-    url: endpoint,
+    url,
     payload: {
       originalId: editable.id,
       revision: document.revision,
@@ -65,6 +66,8 @@ test('the results API edits one case and rejects invalid IDs, duplicates, and st
     },
   })
 
+  assert.equal((await app.inject({ url: endpoint })).statusCode, 400)
+  assert.equal((await save('TC-003', endpoint)).statusCode, 400)
   assert.equal((await save('INVALID')).statusCode, 400)
   assert.equal((await save('TC-002')).statusCode, 400)
   assert.equal(await readFile(source, 'utf8'), original)
@@ -89,7 +92,7 @@ test('Open tests validates browser files before opening a tab and saves edits by
   await writeFile(valid, original)
   await writeFile(invalid, first + separator + '### TC-002 — Broken case')
 
-  const web = await serveInterface('127.0.0.1', 0)
+  const web = await serveInterface('127.0.0.1', 0, pathToFileURL(directory + '/'))
   t.after(() => web.close())
   const browser = await chromium.launch()
   t.after(() => browser.close())
@@ -156,6 +159,12 @@ test('Open tests validates browser files before opening a tab and saves edits by
     } else {
       await viewer.getByRole('button', { name: /Первый тест/ }).waitFor()
     }
+    if (!edit) {
+      await viewer.reload()
+      await viewer.getByText('No test file selected. Please open a test file again.', { exact: true }).waitFor({ timeout: 5000 })
+      assert.equal(await viewer.getByRole('heading', { name: '0001_tests.md' }).count(), 0)
+      assert.equal(await viewer.getByRole('button', { name: 'Download tests' }).count(), 0)
+    }
     await viewer.close()
     await (await choose()).setFiles([])
     assert.equal(context.pages().length, 1)
@@ -166,22 +175,13 @@ test('Open tests validates browser files before opening a tab and saves edits by
 })
 
 test('the results page edits, cancels, saves, and retains the draft on errors', async (t) => {
-  const { app, source } = await fixture(t)
-  const web = await serveInterface('127.0.0.1', 0)
+  const { directory, source } = await fixture(t)
+  const web = await serveInterface('127.0.0.1', 0, pathToFileURL(directory + '/'))
   t.after(() => web.close())
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  await page.route(`**${endpoint}`, async (route) => {
-    const request = route.request()
-    const response = await app.inject({
-      url: endpoint, method: request.method() === 'PUT' ? 'PUT' : 'GET',
-      headers: request.headers(), payload: request.postData() ?? '',
-    })
-    await route.fulfill({ status: response.statusCode, contentType: 'application/json', body: response.body })
-  })
-
-  await page.goto(`${web.listeningOrigin}/tests`)
+  await page.goto(`${web.listeningOrigin}/tests?run=0001`)
   await page.getByText('2 test cases').waitFor()
   const row = page.locator('article').first()
   const toggle = row.getByRole('button', { name: /TC-001/ })

@@ -28,7 +28,7 @@ export function registerTestResultsRoutes(app: FastifyInstance, directory = resu
   const saving = new Set<string>()
 
   app.get<{ Querystring: { run?: string } }>('/api/test-results', async (request, reply) => {
-    const { run = '0001' } = request.query
+    const { run } = request.query
     if (typeof run !== 'string' || !runId.test(run)) return reply.code(400).send({ message: 'Invalid result number.' })
     const filename = `${run}_tests.md`
     const active = isActive(run)
@@ -42,7 +42,7 @@ export function registerTestResultsRoutes(app: FastifyInstance, directory = resu
   })
 
   app.put<{ Body: EditRequest; Querystring: { run?: string } }>('/api/test-results', async (request, reply) => {
-    const { run = '0001' } = request.query
+    const { run } = request.query
     if (typeof run !== 'string' || !runId.test(run)) return reply.code(400).send({ message: 'Invalid result number.' })
     const filename = `${run}_tests.md`
     const source = new URL(filename, directory)

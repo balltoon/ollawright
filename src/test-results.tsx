@@ -5,7 +5,9 @@ import type { EditRequest, TestDocument } from '../runtime/test-results.ts'
 import { requestJson, useLiveDocument } from './live-document.ts'
 import './test-results.css'
 
-const apiEndpoint = `/api/test-results${window.location.search}`
+const search = window.location.search
+const apiEndpoint = new URLSearchParams(search).get('run') ? `/api/test-results${search}` : undefined
+const noFileSelected = 'No test file selected. Please open a test file again.'
 
 function downloadTests({ filename, markdown }: TestDocument) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
@@ -153,7 +155,8 @@ export function TestResults() {
     const importValue = new URLSearchParams(window.location.hash.slice(1)).get('import')
     return importValue?.startsWith(`blob:${window.location.origin}/`) ? importValue : undefined
   })
-  const { document, setDocument, error } = useLiveDocument<TestDocument>(blobUrl ?? apiEndpoint)
+  const endpoint = blobUrl ?? apiEndpoint
+  const { document, setDocument, error } = useLiveDocument<TestDocument>(endpoint)
 
   useEffect(() => {
     if (blobUrl && document && window.location.hash) {
@@ -163,7 +166,7 @@ export function TestResults() {
   }, [blobUrl, document])
 
   async function saveTest(edit: EditRequest) {
-    if (!blobUrl) {
+    if (!blobUrl && apiEndpoint) {
       setDocument(await requestJson<TestDocument>(apiEndpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -194,7 +197,7 @@ export function TestResults() {
         {document && <button type="button" onClick={() => downloadTests(document)}>Download tests</button>}
       </header>
       {error && <p className="test-results-error" role="alert">
-        {blobUrl ? 'Open the Markdown file again from the workspace.' : error}
+        {blobUrl ? noFileSelected : error}
       </p>}
       {document ? (
         <>
@@ -207,7 +210,7 @@ export function TestResults() {
           </section>}
         </>
       ) : !error && (
-        <p className="test-case-count" role="status">Loading test cases…</p>
+        <p className="test-case-count" role="status">{endpoint ? 'Loading test cases…' : noFileSelected}</p>
       )}
     </main>
   )
