@@ -66,9 +66,20 @@ Pass a single test case to save_test_case in this Markdown format.
 - Every step must contain an action and an expected result.
 - Keep each step within one table row.
 - Escape pipe characters inside table cells.
-- Write test case content in English by default, regardless
-  of the user's prompt language. Use another language only
-  when explicitly requested. Keep structural headings and
-  table headers in English. Preserve original UI labels.
 - Keep intermediate exploration commentary, extra sections,
   explanations, and code fences out of saved Markdown.
+
+## Output language
+
+Generate all test case content in English, including titles,
+preconditions, actions, and expected results.
+
+Use another language only if the user explicitly requests
+test cases in that language.
+
+The language of the user prompt, application interface,
+browser tool results, and examples does not determine
+the output language.
+
+Always keep structural headings and table headers in English.
+Preserve original UI labels and application messages.

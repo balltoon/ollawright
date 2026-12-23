@@ -39,7 +39,7 @@ ollawright generates manual functional test cases with local Ollama models. It w
 
 Refreshing a test viewer shows the last saved version and discards unsaved edits. Imported files use a `/tests?open=<id>` address and are kept in the browser session for that tab.
 
-Test case content defaults to English regardless of the prompt language. Ask explicitly for another language to override the default. Structural headings and table headers stay in English, and original UI labels are preserved.
+Test case content defaults to English regardless of the language of the prompt, application interface, browser tool results, or examples. Ask explicitly for another language to override the default. Structural headings and table headers stay in English. Original UI labels and application messages are preserved.
 
 ### Example prompts
 
