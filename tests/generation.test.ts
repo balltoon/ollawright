@@ -72,6 +72,68 @@ async function temporaryTechnique(t: TestContext, filename: string, markdown: st
   return file
 }
 
+test('both Refresh buttons animate and refreshing models keeps the toolbar stable', async (t) => {
+  const { app } = await fixture(t)
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const release = Promise.withResolvers<void>()
+  let modelRequests = 0
+  await page.route('**/api/ollama/models', async (route) => {
+    if (++modelRequests === 1) return route.fulfill({ json: [task.model] })
+    await release.promise
+    await route.fulfill({ json: [task.model, 'a-much-longer-model-name-with-a-version:latest'] })
+  })
+  await page.route('**/api/ollama/model', (route) => route.fulfill({
+    json: { thinking: [false, true], thinkingDefault: false, contextMaximum: 65536 },
+  }))
+  await page.goto(app.listeningOrigin)
+  const model = page.locator('select[name="model"]')
+  const thinking = page.getByLabel('Thinking')
+  const context = page.getByLabel('Context window')
+  await thinking.selectOption('true')
+  await context.selectOption('32768')
+
+  const toolbarLayout = () => page.locator('.toolbar, .toolbar h1, .toolbar select, .toolbar button, .connection')
+    .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()))
+  const before = await toolbarLayout()
+  for (const label of ['Refresh models', 'Refresh test design techniques']) {
+    const button = page.getByRole('button', { name: label, exact: true })
+    const icon = button.locator('span')
+    await button.hover()
+    const box = await button.boundingBox()
+    const style = () => button.evaluate((element) => {
+      const { borderColor, backgroundColor, cursor } = getComputedStyle(element)
+      return { borderColor, backgroundColor, cursor }
+    })
+    const hovered = await style()
+    assert.equal(hovered.cursor, 'pointer')
+    assert.equal(hovered.borderColor, 'rgb(179, 163, 255)')
+    await page.mouse.down()
+    assert.notEqual((await style()).backgroundColor, hovered.backgroundColor)
+    assert.deepEqual(await button.boundingBox(), box)
+    await page.mouse.up()
+    await icon.locator('xpath=self::*[@data-spinning="true"]').waitFor()
+
+    if (label === 'Refresh models') {
+      assert.equal(await button.getAttribute('aria-busy'), 'true')
+      assert.deepEqual(await toolbarLayout(), before)
+      assert.equal(await model.inputValue(), task.model)
+      assert.equal(await model.locator('option').count(), 1)
+      assert.equal(await thinking.inputValue(), 'true')
+      assert.equal(await context.inputValue(), '32768')
+      release.resolve()
+      await model.locator('option[value="a-much-longer-model-name-with-a-version:latest"]').waitFor({ state: 'attached' })
+      assert.equal(await model.inputValue(), task.model)
+      assert.equal(await thinking.inputValue(), 'true')
+      assert.equal(await context.inputValue(), '32768')
+      assert.deepEqual(await toolbarLayout(), before)
+    }
+    await icon.locator('xpath=self::*[@data-spinning="false"]').waitFor()
+    assert.deepEqual(await button.boundingBox(), box)
+  }
+})
+
 test('Refresh reconciles technique files and preserves the selection of files still present', async (t) => {
   const { app } = await fixture(t)
   mockOllama(t, () => assert.fail('This test does not generate test cases'))

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ModelOptions, ThinkingValue } from '../runtime/ollama.ts'
+import { RefreshButton } from './refresh-button.tsx'
 
 type Parameters = { thinking?: ThinkingValue; context?: number }
 type Preferences = { model?: string; byModel?: Record<string, Parameters>; last?: Parameters }
@@ -115,6 +116,7 @@ export function ModelSettings() {
   const [preferences, setPreferences] = useState(readPreferences)
   const [models, setModels] = useState<string[] | 'offline' | 'error'>()
   const [refresh, setRefresh] = useState(0)
+  const [refreshing, setRefreshing] = useState(true)
   const [storageError, setStorageError] = useState(false)
 
   useEffect(() => {
@@ -127,6 +129,8 @@ export function ModelSettings() {
       }
     }).catch((error: { status?: number }) => {
       if (!request.signal.aborted) setModels(error.status && error.status !== 503 ? 'error' : 'offline')
+    }).finally(() => {
+      if (!request.signal.aborted) setRefreshing(false)
     })
 
     return () => request.abort()
@@ -174,14 +178,10 @@ export function ModelSettings() {
             byModel: { ...previous.byModel, [model]: { ...previous.byModel?.[model], ...change } },
           }))}
         />
-        <button
-          type="button"
-          className="refresh"
-          aria-label="Refresh models"
-          title="Refresh models"
-          disabled={models === undefined}
-          onClick={() => { setModels(undefined); setRefresh(refresh + 1) }}
-        >↻</button>
+        <RefreshButton label="Refresh models" refreshing={refreshing} onRefresh={() => {
+          setRefreshing(true)
+          setRefresh((previous) => previous + 1)
+        }} />
       </div>
       <span className="connection" role="status">
         Ollama <span data-connected={connected}>{status}</span>

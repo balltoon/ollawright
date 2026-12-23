@@ -6,6 +6,7 @@ import type { TestDocument } from '../runtime/test-results.ts'
 import type { TestDesignTechnique } from '../runtime/generation.ts'
 import { requestJson } from './live-document.ts'
 import { ModelSettings } from './model-settings.tsx'
+import { RefreshButton } from './refresh-button.tsx'
 import { TestResults } from './test-results.tsx'
 import { GenerationLog, GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
 import './styles.css'
@@ -88,8 +89,7 @@ function TechniquePicker() {
           ))}
         </div>
       </details>
-      <button type="button" className="refresh" aria-label="Refresh test design techniques"
-        title="Refresh test design techniques" disabled={refreshing} onClick={() => void refresh()}>↻</button>
+      <RefreshButton label="Refresh test design techniques" refreshing={refreshing} onRefresh={() => void refresh()} />
     </>
   )
 }

@@ -44,10 +44,11 @@ body { margin: 0; }
 h1 { margin: 0; font-size: 23px; letter-spacing: -.045em; }
 .model-settings { flex-wrap: wrap; align-items: end; }
 .model-settings label { display: grid; gap: 5px; max-width: 100%; color: var(--muted); font-size: 12px; }
-.model-settings select { min-width: 112px; max-width: 100%; padding-inline: 10px; text-overflow: ellipsis; }
+.model-settings select { width: 132px; max-width: 100%; padding-inline: 10px; text-overflow: ellipsis; }
+.model-settings select[name="model"] { width: 160px; }
 .model-settings :is(select, button):enabled { cursor: pointer; }
 
-.connection { font-size: 12px; font-weight: 600; }
+.connection { min-width: 132px; font-size: 12px; font-weight: 600; }
 .connection span { color: var(--muted); font-weight: 400; }
 .connection span::before {
   content: '';
@@ -128,7 +129,13 @@ button, select, summary, .control-link, .application-url {
 .control-link:hover, .run-actions button:enabled:hover { border-color: var(--accent); }
 
 :is(button, select):disabled { color: var(--muted); opacity: .75; cursor: not-allowed; }
-.refresh { width: var(--control-height); padding: 0; font-size: 19px; }
+.refresh { display: grid; place-items: center; flex: none; width: var(--control-height); padding: 0; font-size: 19px; }
+.refresh:enabled { cursor: pointer; }
+.refresh:enabled:hover { border-color: var(--accent); }
+.refresh:enabled:active { background: #382b65; }
+.refresh span { display: grid; place-items: center; width: 1em; height: 1em; line-height: 1; }
+.refresh [data-spinning="true"] { animation: refresh-spin 320ms linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(1turn); } }
 button.primary { color: #ddd5ff; background: #382b65; border-color: #685598; }
 .generation-toggle { width: 64px; }
 .timer { min-width: 50px; text-align: right; color: var(--muted); font: 14px Consolas, monospace; }
