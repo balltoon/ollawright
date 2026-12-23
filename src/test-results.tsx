@@ -149,12 +149,17 @@ function TestCaseRow({ test, revision, active, onSave }: {
 }
 
 export function TestResults() {
-  const importValue = new URLSearchParams(window.location.hash.slice(1)).get('import')
-  const blobUrl = importValue?.startsWith(`blob:${window.location.origin}/`) ? importValue : undefined
+  const [blobUrl] = useState(() => {
+    const importValue = new URLSearchParams(window.location.hash.slice(1)).get('import')
+    return importValue?.startsWith(`blob:${window.location.origin}/`) ? importValue : undefined
+  })
   const { document, setDocument, error } = useLiveDocument<TestDocument>(blobUrl ?? apiEndpoint)
 
   useEffect(() => {
-    if (blobUrl && document) URL.revokeObjectURL(blobUrl)
+    if (blobUrl && document && window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+      URL.revokeObjectURL(blobUrl)
+    }
   }, [blobUrl, document])
 
   async function saveTest(edit: EditRequest) {

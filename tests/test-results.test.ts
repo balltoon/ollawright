@@ -127,6 +127,7 @@ test('Open tests validates browser files before opening a tab and saves edits by
     const chooser = await choose()
     const [viewer] = await Promise.all([context.waitForEvent('page'), chooser.setFiles(valid)])
     await viewer.getByRole('heading', { name: 'Selected tests.md' }).waitFor()
+    await viewer.waitForURL(`${web.listeningOrigin}/tests`)
     await viewer.getByText('2 test cases', { exact: true }).waitFor()
     assert.equal(await page.getByRole('alert').count(), 0)
     if (edit) {
