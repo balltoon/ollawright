@@ -9,7 +9,7 @@ export async function requestJson<T>(url: string, options?: RequestInit): Promis
   return response.json()
 }
 
-export function useLiveDocument<T extends { active: boolean }>(endpoint: string) {
+export function useLiveDocument<T extends { active: boolean }>(endpoint: string, loadDocument = requestJson<T>) {
   const [document, setDocument] = useState<T>()
   const [error, setError] = useState('')
 
@@ -19,7 +19,7 @@ export function useLiveDocument<T extends { active: boolean }>(endpoint: string)
     let active = false
     async function refresh() {
       try {
-        const result = await requestJson<T>(endpoint, { signal: controller.signal })
+        const result = await loadDocument(endpoint, { signal: controller.signal })
         if (controller.signal.aborted) return
         active = result.active
         setDocument(result)
@@ -35,7 +35,7 @@ export function useLiveDocument<T extends { active: boolean }>(endpoint: string)
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [endpoint])
+  }, [endpoint, loadDocument])
 
   return { document, setDocument, error }
 }

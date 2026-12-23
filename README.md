@@ -37,6 +37,8 @@ ollawright generates manual functional test cases with local Ollama models. It w
 6. To open an earlier set, select **Open tests**, choose its Markdown file, then select **Open selected tests** after the browser validates it. To reopen the server's original file for in-place editing, use a run address such as `http://127.0.0.1:8080/tests?run=0001`.
 7. Expand a test case and select **Edit**. When you open results by their run address, **Save** updates the original Markdown file once the run has ended. For a file chosen through **Open tests**, **Save** downloads the complete revised Markdown. **Download tests** downloads the displayed set.
 
+Refreshing a test viewer shows the last saved version and discards unsaved edits. Imported files use a `/tests?open=<id>` address and are kept in the browser session for that tab.
+
 Test case content defaults to English regardless of the prompt language. Ask explicitly for another language to override the default. Structural headings and table headers stay in English, and original UI labels are preserved.
 
 ### Example prompts

@@ -29,10 +29,10 @@ const separator = '\r\n \r\n\r\n'
 const original = '\uFEFF' + first + separator + second + '\r\n'
 const endpoint = '/api/test-results'
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, run = '0001') {
   const directory = await mkdtemp(join(tmpdir(), 'ollawright-test-results-'))
-  const source = join(directory, '0001_tests.md')
-  const log = join(directory, '0001_log.txt')
+  const source = join(directory, `${run}_tests.md`)
+  const log = join(directory, `${run}_log.txt`)
   const app = Fastify()
   t.after(async () => {
     await app.close()
@@ -85,8 +85,10 @@ test('the results API edits one case and rejects invalid IDs, duplicates, and st
 test('Open tests validates browser files before opening a tab and saves edits by download', async (t) => {
   const { directory } = await fixture(t)
   const valid = join(directory, 'Selected tests.md')
+  const other = join(directory, 'Other tests.md')
   const invalid = join(directory, 'Broken tests.md')
   await writeFile(valid, original)
+  await writeFile(other, original.replace('Первый тест', 'Another test set'))
   await writeFile(invalid, first + separator + '### TC-002 — Broken case')
 
   const web = await serveInterface('127.0.0.1', 0)
@@ -111,8 +113,9 @@ test('Open tests validates browser files before opening a tab and saves edits by
   }
   await checkHover(button)
   async function choose() {
+    const tabCount = context.pages().length
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()])
-    assert.equal(context.pages().length, 1)
+    assert.equal(context.pages().length, tabCount)
     assert.equal(await chooser.element().getAttribute('accept'), '.md')
     return chooser
   }
@@ -130,58 +133,76 @@ test('Open tests validates browser files before opening a tab and saves edits by
     assert.equal(context.pages().length, 1)
   }
 
-  for (const edit of [true, false]) {
+  async function open(file: string, filename: string) {
+    const tabCount = context.pages().length
     const chooser = await choose()
-    await chooser.setFiles(valid)
+    await chooser.setFiles(file)
     await checkHover(selectedButton)
-    assert.equal(context.pages().length, 1)
+    assert.equal(context.pages().length, tabCount)
     const [viewer] = await Promise.all([context.waitForEvent('page'), selectedButton.click()])
     await button.waitFor()
-    await viewer.getByRole('heading', { name: 'Selected tests.md' }).waitFor()
-    await viewer.waitForURL(`${web.listeningOrigin}/tests`)
+    await viewer.getByRole('heading', { name: filename }).waitFor()
+    assert.match(viewer.url().slice(web.listeningOrigin.length), /^\/tests\?open=[\da-f-]+$/)
     await viewer.getByText('2 test cases', { exact: true }).waitFor()
     assert.equal(await page.getByRole('alert').count(), 0)
-    if (edit) {
-      const row = viewer.locator('article').first()
-      await row.getByRole('button', { name: /TC-001/ }).click()
-      await row.getByRole('button', { name: 'Edit', exact: true }).click()
-      await row.getByLabel('Title').fill('Updated in the browser')
-      const [download] = await Promise.all([
-        viewer.waitForEvent('download'), row.getByRole('button', { name: 'Save', exact: true }).click(),
-      ])
-      assert.equal(download.suggestedFilename(), 'Selected tests.md')
-      const content = await readFile((await download.path())!, 'utf8')
-      assert.equal(content, original.replace('Первый тест', 'Updated in the browser'))
-      await row.getByRole('button', { name: /Updated in the browser/ }).waitFor()
-    } else {
-      await viewer.getByRole('button', { name: /Первый тест/ }).waitFor()
-    }
-    await viewer.close()
-    await (await choose()).setFiles([])
-    assert.equal(context.pages().length, 1)
-    assert.equal(await page.getByRole('alert').count(), 0)
+    return viewer
   }
+
+  const viewer = await open(valid, 'Selected tests.md')
+  const otherViewer = await open(other, 'Other tests.md')
+  const url = viewer.url()
+  assert.notEqual(otherViewer.url(), url)
+  const row = viewer.locator('article').first()
+  await row.getByRole('button', { name: /TC-001/ }).click()
+  const edit = row.getByRole('button', { name: 'Edit', exact: true })
+  const title = row.getByLabel('Title')
+  await edit.click()
+  await title.fill('Updated in the browser')
+  const [download] = await Promise.all([
+    viewer.waitForEvent('download'), row.getByRole('button', { name: 'Save', exact: true }).click(),
+  ])
+  assert.equal(download.suggestedFilename(), 'Selected tests.md')
+  const content = await readFile((await download.path())!, 'utf8')
+  assert.equal(content, original.replace('Первый тест', 'Updated in the browser'))
+  const savedRow = row.getByRole('button', { name: /Updated in the browser/ })
+  await savedRow.waitFor()
+  await edit.click()
+  await title.fill('Discard after refresh')
+  await viewer.reload()
+  await savedRow.waitFor()
+  assert.equal(viewer.url(), url)
+  await savedRow.click()
+  assert.equal(await title.count(), 0)
+
+  const unrelatedTab = await context.newPage()
+  await unrelatedTab.goto(url)
+  await unrelatedTab.getByRole('alert').filter({ hasText: 'Open the Markdown file again from the workspace.' }).waitFor()
+  await unrelatedTab.close()
+
+  await otherViewer.reload()
+  await otherViewer.getByRole('button', { name: /Another test set/ }).waitFor()
+  assert.equal(await otherViewer.getByRole('button', { name: /Updated in the browser/ }).count(), 0)
+  await viewer.close()
+  await otherViewer.close()
+  const reopened = await open(valid, 'Selected tests.md')
+  await reopened.getByRole('button', { name: /Первый тест/ }).waitFor()
+  await reopened.close()
+  await (await choose()).setFiles([])
+  assert.equal(context.pages().length, 1)
+  assert.equal(await page.getByRole('alert').count(), 0)
   assert.equal(await readFile(valid, 'utf8'), original)
   assert.deepEqual(resultsRequests, [])
 })
 
 test('the results page edits, cancels, saves, and retains the draft on errors', async (t) => {
-  const { app, source } = await fixture(t)
-  const web = await serveInterface('127.0.0.1', 0)
+  const { directory, source } = await fixture(t, '0004')
+  const web = await serveInterface('127.0.0.1', 0, pathToFileURL(directory + '/'))
   t.after(() => web.close())
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-  await page.route(`**${endpoint}`, async (route) => {
-    const request = route.request()
-    const response = await app.inject({
-      url: endpoint, method: request.method() === 'PUT' ? 'PUT' : 'GET',
-      headers: request.headers(), payload: request.postData() ?? '',
-    })
-    await route.fulfill({ status: response.statusCode, contentType: 'application/json', body: response.body })
-  })
-
-  await page.goto(`${web.listeningOrigin}/tests`)
+  const runUrl = `${web.listeningOrigin}/tests?run=0004`
+  await page.goto(runUrl)
   await page.getByText('2 test cases').waitFor()
   const row = page.locator('article').first()
   const toggle = row.getByRole('button', { name: /TC-001/ })
@@ -225,11 +246,15 @@ test('the results page edits, cancels, saves, and retains the draft on errors', 
   assert.ok(saved.includes(longTitle) && saved.includes('- First condition\r\n- Second condition'))
   assert.ok(saved.includes('| Choose A \\| B | The choice is saved |'))
 
+  await page.reload()
+  await page.getByRole('button', { name: /TC-003/ }).waitFor()
+  assert.equal(page.url(), runUrl)
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()])
-  assert.equal(file.suggestedFilename(), '0001_tests.md')
+  assert.equal(file.suggestedFilename(), '0004_tests.md')
   assert.equal(await readFile((await file.path())!, 'utf8'), saved)
 
   await page.setViewportSize({ width: 390, height: 780 })
+  await row.getByRole('button', { name: /TC-003/ }).click()
   await edit.click()
   await title.fill('Retain this draft')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)

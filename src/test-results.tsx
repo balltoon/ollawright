@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { editTestMarkdown, parseTestCases } from '../runtime/manual-test-cases.ts'
 import type { ManualTestCase } from '../runtime/manual-test-cases.ts'
 import type { EditRequest, TestDocument } from '../runtime/test-results.ts'
@@ -6,6 +6,37 @@ import { requestJson, useLiveDocument } from './live-document.ts'
 import './test-results.css'
 
 const apiEndpoint = `/api/test-results${window.location.search}`
+const importStorageKey = 'ollawright:open-test-file'
+
+type StoredImport = Pick<TestDocument, 'filename' | 'markdown' | 'revision'> & { id: string }
+
+function rememberImport(id: string, { filename, markdown, revision }: TestDocument) {
+  try {
+    sessionStorage.setItem(importStorageKey, JSON.stringify({ id, filename, markdown, revision }))
+  } catch {
+    throw new Error('Could not store the Markdown file for this tab.')
+  }
+}
+
+async function loadImport(id: string, options?: RequestInit): Promise<TestDocument> {
+  const reopen = 'Open the Markdown file again from the workspace.'
+  if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) throw new Error(reopen)
+
+  const stored = sessionStorage.getItem(importStorageKey)
+  const saved: StoredImport | null = stored ? JSON.parse(stored) : null
+  if (saved?.id === id) {
+    return {
+      filename: saved.filename, markdown: saved.markdown, revision: saved.revision, active: false,
+      tests: parseTestCases(saved.markdown).map(({ test }) => test),
+    }
+  }
+
+  const blobUrl = `blob:${window.location.origin}/${id}`
+  const document = await requestJson<TestDocument>(blobUrl, options).catch(() => { throw new Error(reopen) })
+  rememberImport(id, document)
+  URL.revokeObjectURL(blobUrl)
+  return document
+}
 
 function downloadTests({ filename, markdown }: TestDocument) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
@@ -149,21 +180,13 @@ function TestCaseRow({ test, revision, active, onSave }: {
 }
 
 export function TestResults() {
-  const [blobUrl] = useState(() => {
-    const importValue = new URLSearchParams(window.location.hash.slice(1)).get('import')
-    return importValue?.startsWith(`blob:${window.location.origin}/`) ? importValue : undefined
-  })
-  const { document, setDocument, error } = useLiveDocument<TestDocument>(blobUrl ?? apiEndpoint)
-
-  useEffect(() => {
-    if (blobUrl && document && window.location.hash) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-      URL.revokeObjectURL(blobUrl)
-    }
-  }, [blobUrl, document])
+  const openId = new URLSearchParams(window.location.search).get('open')
+  const { document, setDocument, error } = useLiveDocument<TestDocument>(
+    openId ?? apiEndpoint, openId === null ? undefined : loadImport,
+  )
 
   async function saveTest(edit: EditRequest) {
-    if (!blobUrl) {
+    if (openId === null) {
       setDocument(await requestJson<TestDocument>(apiEndpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -180,6 +203,7 @@ export function TestResults() {
       ...document, markdown: result.markdown, revision: String(Number(document.revision) + 1),
       tests: parseTestCases(result.markdown).map(({ test }) => test),
     }
+    rememberImport(openId, updated)
     downloadTests(updated)
     setDocument(updated)
   }
@@ -193,9 +217,7 @@ export function TestResults() {
         </div>
         {document && <button type="button" onClick={() => downloadTests(document)}>Download tests</button>}
       </header>
-      {error && <p className="test-results-error" role="alert">
-        {blobUrl ? 'Open the Markdown file again from the workspace.' : error}
-      </p>}
+      {error && <p className="test-results-error" role="alert">{error}</p>}
       {document ? (
         <>
           <p className="test-case-count">{document.tests.length} {document.tests.length === 1 ? 'test case' : 'test cases'}</p>

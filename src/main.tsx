@@ -75,7 +75,8 @@ function RefreshButton({ label }: { label: string }) {
 }
 
 function openTestTab(documentUrl: string) {
-  const tab = window.open(`/tests#${new URLSearchParams({ import: documentUrl })}`, '_blank')
+  const id = documentUrl.slice(documentUrl.lastIndexOf('/') + 1)
+  const tab = window.open(`/tests?open=${encodeURIComponent(id)}`, '_blank')
   if (tab) tab.opener = null
   return Boolean(tab)
 }
