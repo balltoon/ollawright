@@ -4,6 +4,7 @@ import Fastify from 'fastify'
 import { registerOllamaRoutes } from './ollama.ts'
 import { exploreApplication } from './exploration.ts'
 import type { ExplorationOptions, ExplorationTask } from './exploration.ts'
+import { registerTestResultsRoutes } from './test-results.ts'
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -14,6 +15,7 @@ declare module 'fastify' {
 export async function serveInterface(host: string, port: number) {
   const app = Fastify()
   registerOllamaRoutes(app)
+  registerTestResultsRoutes(app)
   const shutdown = new AbortController()
   const jobs = new Set<Promise<string>>()
   app.decorate('explore', (task: ExplorationTask, { signal, onEvent = () => {} }: ExplorationOptions = {}) => {

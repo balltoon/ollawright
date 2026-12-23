@@ -1,6 +1,6 @@
 # ollawright
 
-ollawright is a local application for designing software tests. The current version provides a dark workspace for editing a prompt and choosing from nine [test design techniques](few-shots/).
+ollawright is a local application for designing manual functional test cases. It provides a dark workspace for editing prompts, choosing [test design techniques](few-shots/), and reviewing manual test cases.
 
 ## Start and stop
 
@@ -22,11 +22,13 @@ Enter or paste a prompt. Open **Test design techniques** to select multiple tech
 
 **Refresh test design techniques**, **Open tests**, and generation controls are disabled in this version. Prompts and technique selections are held in the current page. The repository also contains the [manual test case format](TEST_CASE_FORMAT.md).
 
-## Review test results
+## Review and edit test cases
 
-Open `http://127.0.0.1:8080/tests` to view ten sample test cases. All cases start selected and collapsed. Select a case title to see its preconditions and steps. Change the selection with **Select all** or the individual checkboxes. The selection count and **Run (N)** update together.
+Open `http://127.0.0.1:8080/tests` to view `results/0001_tests.md`. The page shows the test case count and starts with every case collapsed. Select a case to view its preconditions and steps. **Download tests** downloads the saved Markdown.
 
-Choose **Headless** or **Headed** for the browser mode, and use **Download tests** to select Markdown or CSV. These choices are local to the page. Downloads, execution, and log viewing are disabled. The timer displays `00:00` and result fields are blank.
+Select **Edit** in an expanded case to change its ID, title, preconditions, actions, and expected results. Enter one precondition per line and keep each action and expected result on one line. IDs must use the `TC-001` format and be unique in the file.
+
+**Save** writes the edited case to the Markdown file. **Cancel**, selecting **Edit** again, or leaving or reloading the page discards the edits. If the file changes before a save or the write fails, the page shows an error and keeps the edits in the editor.
 
 ## Browser exploration from the backend
 
@@ -38,7 +40,7 @@ Exploration uses the Chromium headless shell installed for the project's Playwri
 
 ## Architecture
 
-Vite builds the React and TypeScript frontend. Fastify serves the same build at `/` for the workspace and `/tests` for the results view on `127.0.0.1:8080`. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
+Vite builds the React and TypeScript frontend. Fastify serves the same build at `/` for the workspace and `/tests` for the test case editor on `127.0.0.1:8080`. The editor uses `/api/test-results` to read the Markdown and submit a single-case edit. Fastify checks the file revision and replaces the file atomically after updating the selected case. The npm commands use Node.js to run the server as a detached background process and communicate over a local control channel specific to the checkout. Once Fastify releases the port, `npm stop` gives the background process up to ten seconds to finish exiting.
 
 Fastify reads model metadata from the local Ollama API with `GET /api/tags` and `POST /api/show`. These endpoints exclude cloud models and read metadata without inference. Each metadata request times out after ten seconds so an unresponsive Ollama instance cannot leave the controls loading indefinitely. The workspace does not poll Ollama or retry requests automatically.
 
