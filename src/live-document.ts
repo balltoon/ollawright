@@ -9,19 +9,17 @@ export async function requestJson<T>(url: string, options?: RequestInit): Promis
   return response.json()
 }
 
-export function useLiveDocument<T extends { active: boolean }>(endpoint: string | undefined) {
+export function useLiveDocument<T extends { active: boolean }>(endpoint: string) {
   const [document, setDocument] = useState<T>()
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (endpoint === undefined) return
-    const url = endpoint
     const controller = new AbortController()
     let timer: number | undefined
     let active = false
     async function refresh() {
       try {
-        const result = await requestJson<T>(url, { signal: controller.signal })
+        const result = await requestJson<T>(endpoint, { signal: controller.signal })
         if (controller.signal.aborted) return
         active = result.active
         setDocument(result)

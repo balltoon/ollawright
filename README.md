@@ -34,7 +34,7 @@ ollawright generates manual functional test cases with local Ollama models. It w
 3. Leave **URL (optional)** empty to generate from the specification without a browser. Enter the starting URL of a web application to explore it through Playwright MCP. Exploration stays on that URL's origin. A URL mentioned only in the prompt is treated as text.
 4. Select **Start**. While the run is active, the same button becomes **Stop**. Stopping keeps the test cases already saved.
 5. Select **Open tests for this run** or **Open log** to see live results or the log in another tab.
-6. To open an earlier set, select **Open tests**, choose its Markdown file, then select **Open selected tests** after the browser validates it. After refreshing an imported file's tab, open the Markdown file again from the workspace. To reopen the server's original file for in-place editing, use a run address such as `http://127.0.0.1:8080/tests?run=0001`.
+6. To open an earlier set, select **Open tests**, choose its Markdown file, then select **Open selected tests** after the browser validates it. To reopen the server's original file for in-place editing, use a run address such as `http://127.0.0.1:8080/tests?run=0001`.
 7. Expand a test case and select **Edit**. When you open results by their run address, **Save** updates the original Markdown file once the run has ended. For a file chosen through **Open tests**, **Save** downloads the complete revised Markdown. **Download tests** downloads the displayed set.
 
 Test case content defaults to English regardless of the prompt language. Ask explicitly for another language to override the default. Structural headings and table headers stay in English, and original UI labels are preserved.
