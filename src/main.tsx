@@ -93,10 +93,8 @@ function App() {
           <div className="action-group">
             <TechniquePicker />
             <RefreshButton label="Refresh test design techniques" />
-            <label className="application-url">
-              Application URL <span>(optional)</span>
-              <input name="applicationUrl" placeholder="example.com" spellCheck={false} autoComplete="off" />
-            </label>
+            <input className="application-url" name="applicationUrl" aria-label="Application URL"
+              placeholder="URL (optional)" spellCheck={false} autoComplete="off" />
           </div>
           <div className="action-group run-actions">
             {job ? (

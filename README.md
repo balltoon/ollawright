@@ -20,7 +20,7 @@ The workspace loads local models when it opens and selects the sole model automa
 
 Enter a prompt and optionally select techniques from **Test design techniques**. Use Tab to reach the picker, Enter to open it, Space to toggle a focused technique, and Escape to close the list.
 
-Leave **Application URL** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
+Leave **URL (optional)** empty to generate from the prompt without a browser. Fill it in to start browser exploration at that address. Bare domain names use HTTPS. Bare localhost and IP addresses use HTTP. An explicit HTTP or HTTPS scheme takes precedence. URLs mentioned in the prompt are part of the task description.
 
 Select **Start** to run one generation job with the selected model settings. Each run loads the [system instruction and test case format](prompts/test-generation.md) and the full text of the selected techniques from disk. The user prompt is passed unchanged. The system instruction defaults test case content to English and preserves original UI labels.
 

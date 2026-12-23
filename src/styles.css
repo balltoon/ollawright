@@ -111,7 +111,7 @@ textarea::placeholder { color: var(--muted); }
 
 .actions { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .action-group { flex-wrap: wrap; }
-button, select, summary, .control-link, .application-url input {
+button, select, summary, .control-link, .application-url {
   height: var(--control-height);
   padding-inline: 12px;
   border: 1px solid var(--border);
@@ -122,9 +122,7 @@ button, select, summary, .control-link, .application-url input {
   white-space: nowrap;
 }
 
-.application-url { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
-.application-url span { color: var(--muted); }
-.application-url input { width: min(220px, 100%); }
+.application-url { width: 220px; max-width: 100%; font-size: 13px; }
 .control-link { display: inline-flex; align-items: center; text-decoration: none; }
 .control-link:hover, .run-actions button:enabled:hover { border-color: var(--accent); }
 
