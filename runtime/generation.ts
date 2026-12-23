@@ -1,4 +1,6 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, readFile, readdir } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { applicationUrl, withBrowserTools } from './browser-mcp.ts'
 import type { ToolSession } from './browser-mcp.ts'
@@ -9,6 +11,9 @@ import { parseTestCases } from './manual-test-cases.ts'
 import { createRunFiles, readResultFile, replaceTestMarkdown, resultsDirectory, runId } from './result-files.ts'
 
 type GenerationInput = ModelTask & { applicationUrl?: string; techniques: string[] }
+export type TestDesignTechnique = { filename: string; name: string }
+
+const techniquesDirectory = fileURLToPath(new URL('../few-shots/', import.meta.url))
 
 export type GenerationJob = {
   id: string
@@ -32,7 +37,7 @@ const inputSchema = {
     thinking: {},
     contextWindow: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
     applicationUrl: { type: 'string' },
-    techniques: { type: 'array', uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9-]+\\.md$' } },
+    techniques: { type: 'array', uniqueItems: true, items: { type: 'string' } },
   },
 }
 
@@ -46,12 +51,27 @@ const saveTool = { type: 'function' as const, function: {
   },
 } }
 
-async function loadTechnique(filename: string) {
-  const source = new URL(`../few-shots/${filename}`, import.meta.url)
-  if (!(await lstat(source)).isFile()) throw new Error(`Technique ${filename} is unavailable.`)
-  const markdown = await readFile(source, 'utf8')
-  const name = markdown.split('\n', 1)[0].replace(/^#\s*/, '').trim()
-  return { name, markdown }
+async function listTechniques(): Promise<TestDesignTechnique[]> {
+  const entries = await readdir(techniquesDirectory, { withFileTypes: true })
+  return entries.filter((entry) => entry.isFile() && extname(entry.name).toLowerCase() === '.md')
+    .map(({ name: filename }) => {
+      const stem = filename.slice(0, -3)
+      const words = stem.replace(/[-_]+/g, ' ').trim() || stem
+      return { filename, name: words.charAt(0).toUpperCase() + words.slice(1) }
+    })
+    .sort((left, right) => left.name.localeCompare(right.name, 'en') || left.filename.localeCompare(right.filename, 'en'))
+}
+
+async function loadTechniques(filenames: string[]) {
+  if (!filenames.length) return []
+  const available = new Map((await listTechniques()).map((technique) => [technique.filename, technique]))
+  return Promise.all(filenames.map(async (filename) => {
+    const technique = available.get(filename)
+    if (!technique) throw new Error(`Technique ${filename} is unavailable.`)
+    const source = join(techniquesDirectory, technique.filename)
+    if (!(await lstat(source)).isFile()) throw new Error(`Technique ${filename} is unavailable.`)
+    return { name: technique.name, markdown: await readFile(source, 'utf8') }
+  }))
 }
 
 export function registerGenerationRoutes(app: FastifyInstance, directory = resultsDirectory) {
@@ -59,6 +79,15 @@ export function registerGenerationRoutes(app: FastifyInstance, directory = resul
   let active: { controller: AbortController; finished: Promise<void> } | undefined
   const isActive = (id: string) => job?.id === id && generationActive(job)
 
+  app.get('/api/techniques', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    try {
+      return await listTechniques()
+    } catch (error) {
+      request.log.error(error)
+      return reply.code(500).send({ message: 'Could not read the test design techniques.' })
+    }
+  })
   app.get('/api/generation', async (_request, reply) => reply.header('Cache-Control', 'no-store').send(job))
   app.post<{ Body: GenerationInput }>('/api/generation/start', { schema: { body: inputSchema } }, async (request, reply) => {
     if (active) return reply.code(409).send({ message: 'A generation job is already active.' })
@@ -95,7 +124,7 @@ export function registerGenerationRoutes(app: FastifyInstance, directory = resul
         log.write(`Application URL: ${url?.href ?? 'none'}\nUser prompt:\n${task.prompt}`)
         const [instruction, techniques] = await Promise.all([
           readFile(new URL('../prompts/test-generation.md', import.meta.url), 'utf8'),
-          Promise.all(task.techniques.map(loadTechnique)),
+          loadTechniques(task.techniques),
         ])
         if (!instruction.trim()) throw new Error('The system instruction is empty.')
         log.write(`System instruction:\n${instruction}`)

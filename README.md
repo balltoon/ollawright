@@ -55,7 +55,7 @@ Test case content defaults to English regardless of the prompt language. Ask exp
 
 The [few-shots](few-shots/) directory contains Markdown reference examples of test design methods. Only techniques selected in the workspace are passed to the model. Their examples illustrate a method and do not define application requirements.
 
-To add a technique, put a Markdown file directly in `few-shots/` with a lowercase, hyphenated filename such as `my-technique.md` and a title on the first line, such as `# My technique`. Run `npm stop` followed by `npm start`, then reload the workspace. The rebuilt picker lists techniques alphabetically by title.
+To add a technique, put a Markdown file directly in `few-shots/`, for example `my-technique.md`. The picker displays its name as **My technique**. The workspace reads the list when it opens. Click **Refresh test design techniques** to pick up additions, renames, and deletions without reloading the page. Files that stay in the list keep their selection, and added or renamed files start unchecked. Each generation reads the current contents of the selected files.
 
 ## Results
 

@@ -1,24 +1,43 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parseTestCases } from '../runtime/manual-test-cases.ts'
 import type { TestDocument } from '../runtime/test-results.ts'
+import type { TestDesignTechnique } from '../runtime/generation.ts'
+import { requestJson } from './live-document.ts'
 import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
 import { GenerationLog, GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
 import './styles.css'
 
-const techniques = Object.entries(import.meta.glob<string>('../few-shots/*.md', {
-  eager: true,
-  import: 'default',
-  query: '?raw',
-}))
-  .map(([path, document]) => ({ filename: path.split('/').at(-1)!, name: document.split('\n', 1)[0].slice(2).trim() }))
-  .sort((left, right) => left.name.localeCompare(right.name, 'en'))
-
 function TechniquePicker() {
   const picker = useRef<HTMLDetailsElement>(null)
+  const [techniques, setTechniques] = useState<TestDesignTechnique[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  const [refreshing, setRefreshing] = useState(true)
+  const [error, setError] = useState('')
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    setRefreshing(true)
+    try {
+      const list = await requestJson<TestDesignTechnique[]>('/api/techniques', { signal })
+      if (signal?.aborted) return
+      const filenames = new Set(list.map(({ filename }) => filename))
+      setSelected((previous) => previous.filter((filename) => filenames.has(filename)))
+      setTechniques(list)
+      setError('')
+    } catch (cause) {
+      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the test design techniques.')
+    } finally {
+      if (!signal?.aborted) setRefreshing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
+  }, [refresh])
 
   useEffect(() => {
     function dismissOutside(event: PointerEvent) {
@@ -31,47 +50,48 @@ function TechniquePicker() {
   }, [])
 
   return (
-    <details
-      ref={picker}
-      className="technique-picker"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return
-        event.currentTarget.open = false
-        event.currentTarget.querySelector('summary')?.focus()
-      }}
-    >
-      <summary>
-        Test design techniques
-        {selected.length > 0 && <span className="selection-count">{selected.length} selected</span>}
-      </summary>
-      <div className="technique-options" role="group" aria-label="Test design techniques">
-        {techniques.map(({ filename, name }) => (
-          <label key={filename}>
-            <input
-              type="checkbox"
-              name="technique"
-              value={filename}
-              checked={selected.includes(filename)}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked
-                setSelected((previous) => checked
-                  ? [...previous, filename]
-                  : previous.filter((item) => item !== filename))
-              }}
-            />
-            {name}
-          </label>
-        ))}
-      </div>
-    </details>
+    <>
+      <details
+        ref={picker}
+        className="technique-picker"
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+        }}
+      >
+        <summary>
+          Test design techniques
+          {selected.length > 0 && <span className="selection-count">{selected.length} selected</span>}
+        </summary>
+        <div className="technique-options" role="group" aria-label="Test design techniques">
+          {error && <p className="test-results-error" role="alert">{error}</p>}
+          {techniques.map(({ filename, name }) => (
+            <label key={filename}>
+              <input
+                type="checkbox"
+                name="technique"
+                value={filename}
+                checked={selected.includes(filename)}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  setSelected((previous) => checked
+                    ? [...previous, filename]
+                    : previous.filter((item) => item !== filename))
+                }}
+              />
+              {name}
+            </label>
+          ))}
+        </div>
+      </details>
+      <button type="button" className="refresh" aria-label="Refresh test design techniques"
+        title="Refresh test design techniques" disabled={refreshing} onClick={() => void refresh()}>↻</button>
+    </>
   )
-}
-
-function RefreshButton({ label }: { label: string }) {
-  return <button type="button" className="refresh" aria-label={label} title={label} disabled>↻</button>
 }
 
 function openTestTab(documentUrl: string) {
@@ -139,7 +159,6 @@ function App() {
         <div className="actions">
           <div className="action-group">
             <TechniquePicker />
-            <RefreshButton label="Refresh test design techniques" />
             <input className="application-url" name="applicationUrl" aria-label="Application URL"
               placeholder="URL (optional)" spellCheck={false} autoComplete="off" />
           </div>

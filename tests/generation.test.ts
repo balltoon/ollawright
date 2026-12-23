@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, readFile, readdir, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import type { ChatMessage, ToolCall } from '../runtime/ollama.ts'
 import { serveInterface } from '../runtime/server.ts'
 
 const endpoint = '/api/generation'
+const techniquesDirectory = new URL('../few-shots/', import.meta.url)
 const testCase = (id: string) => `### ${id} — Confirm the result\n\n**Steps:**\n\n| # | Action | Expected Result |\n|---|---|---|\n| 1 | Submit the form | The result appears |`
 const save = (id: string) => ({ function: { name: 'save_test_case', arguments: { markdown: testCase(id) } } })
 const task = {
@@ -62,6 +64,120 @@ async function fixture(t: TestContext) {
   })
   return { app, directory }
 }
+
+async function temporaryTechnique(t: TestContext, filename: string, markdown: string) {
+  const file = new URL(encodeURIComponent(filename), techniquesDirectory)
+  await writeFile(file, markdown, { flag: 'wx' })
+  t.after(() => rm(file, { force: true }))
+  return file
+}
+
+test('Refresh reconciles technique files and preserves the selection of files still present', async (t) => {
+  const { app } = await fixture(t)
+  mockOllama(t, () => assert.fail('This test does not generate test cases'))
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.goto(app.listeningOrigin)
+
+  const summary = page.locator('.technique-picker summary')
+  const options = page.getByRole('group', { name: 'Test design techniques' })
+  const refresh = page.getByRole('button', { name: 'Refresh test design techniques' })
+  const existing = options.getByRole('checkbox', { name: 'Boundary value analysis', exact: true })
+  const state = () => options.locator('label').evaluateAll((labels) => labels.map((label) => ({
+    name: label.textContent?.trim(),
+    filename: label.querySelector('input')?.value,
+    checked: label.querySelector('input')?.checked,
+  })))
+  const selected = () => page.locator('input[name="technique"]:checked').evaluateAll((inputs) =>
+    inputs.map((input) => (input as HTMLInputElement).value))
+
+  async function refreshList() {
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) => new URL(candidate.url()).pathname === '/api/techniques'),
+      refresh.click(),
+    ])
+    assert.equal(response.status(), 200)
+    if (!await options.isVisible()) await summary.click()
+  }
+
+  await summary.click()
+  await existing.waitFor()
+  const initial = await state()
+  assert.ok(initial.every(({ checked }) => !checked))
+  await existing.check()
+  const originalSelection = await state()
+
+  const id = randomUUID()
+  const addedFilename = `temporary-technique_${id}.md`
+  const renamedFilename = `renamed technique ${id}.md`
+  const file = await temporaryTechnique(t, addedFilename, '# Heading unrelated to the filename')
+  const renamed = new URL(encodeURIComponent(renamedFilename), techniquesDirectory)
+  await temporaryTechnique(t, `ignore-technique_${id}.txt`, '# Ignore this file')
+  await refreshList()
+
+  const idLabel = id.replaceAll('-', ' ')
+  const added = options.getByRole('checkbox', { name: `Temporary technique ${idLabel}`, exact: true })
+  await added.waitFor()
+  assert.equal(await added.isChecked(), false)
+  assert.equal(await options.getByRole('checkbox').count(), initial.length + 1)
+  assert.equal(await options.getByRole('checkbox', { name: /Ignore technique/ }).count(), 0)
+  await added.check()
+  assert.deepEqual(await selected(), ['boundary-value-analysis.md', addedFilename])
+
+  await rename(file, renamed)
+  t.after(() => rm(renamed, { force: true }))
+  await refreshList()
+  const replacement = options.getByRole('checkbox', { name: `Renamed technique ${idLabel}`, exact: true })
+  await replacement.waitFor()
+  assert.equal(await added.count(), 0)
+  assert.equal(await replacement.isChecked(), false)
+  assert.deepEqual(await selected(), ['boundary-value-analysis.md'])
+  await replacement.check()
+  assert.deepEqual(await selected(), ['boundary-value-analysis.md', renamedFilename])
+
+  await unlink(renamed)
+  await refreshList()
+  await replacement.waitFor({ state: 'detached' })
+  assert.deepEqual(await state(), originalSelection)
+  assert.deepEqual(await selected(), ['boundary-value-analysis.md'])
+})
+
+test('the next generation reads the updated content of a selected technique', async (t) => {
+  const filename = `temporary context ${randomUUID()}.md`
+  const file = await temporaryTechnique(t, filename, '# Initial heading\n\nInitial technique content.')
+  const { app } = await fixture(t)
+  const systemPrompts: string[] = []
+  mockOllama(t, (body) => {
+    if (body.messages.length !== 2) return reply()
+    systemPrompts.push(body.messages[0].content)
+    return reply([save('TC-001')])
+  })
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.goto(app.listeningOrigin)
+  await page.getByLabel('Context window').locator('option[value="65536"]').waitFor({ state: 'attached' })
+  await page.getByLabel('Prompt').fill('Check the fixture')
+  await page.locator('.technique-picker summary').click()
+  const technique = page.locator('input[name="technique"]').and(page.locator(`[value="${filename}"]`))
+  await technique.check()
+
+  async function generate(run: string) {
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.locator(`a[href="/tests?run=${run}"]`).waitFor()
+    await page.getByText(/Generation completed/).waitFor()
+  }
+
+  await generate('0001')
+  await writeFile(file, '# Updated heading\n\nUpdated technique content.')
+  assert.equal(await technique.isChecked(), true)
+  await generate('0002')
+  assert.equal(systemPrompts.length, 2)
+  assert.match(systemPrompts[0], /Selected test design techniques:\s+# Initial heading\s+Initial technique content\./)
+  assert.match(systemPrompts[1], /Selected test design techniques:\s+# Updated heading\s+Updated technique content\./)
+  assert.doesNotMatch(systemPrompts[1], /Initial technique content/)
+})
 
 test('Application URL normalizes domains, localhost and IP addresses and rejects invalid addresses', () => {
   for (const [given, normalized] of [
