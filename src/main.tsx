@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { ModelSettings } from './model-settings.tsx'
 import { TestResults } from './test-results.tsx'
 import { GenerationLog, GenerationStatus, GenerationTimer, useGeneration } from './generation.tsx'
-import { requestJson } from './live-document.ts'
 import './styles.css'
 
 const techniques = Object.entries(import.meta.glob<string>('../few-shots/*.md', {
@@ -74,35 +73,6 @@ function RefreshButton({ label }: { label: string }) {
 
 function App() {
   const { job, active, pending, loaded, error, submit } = useGeneration()
-  const [choosing, setChoosing] = useState(false)
-  const [fileError, setFileError] = useState('')
-
-  async function openTests() {
-    setFileError('')
-    // Reserve a tab during the click so a long file selection does not trigger popup blocking.
-    const tab = window.open('', '_blank')
-    if (!tab) {
-      setFileError('Allow pop-ups for ollawright to open tests in a new tab.')
-      return
-    }
-    tab.opener = null
-    setChoosing(true)
-    try {
-      const { file } = await requestJson<{ file: string | null }>('/api/test-results/choose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      })
-      if (file === null) tab.close()
-      else tab.location.replace(`/tests?${new URLSearchParams({ file })}`)
-    } catch (error) {
-      tab.close()
-      setFileError(error instanceof Error ? error.message : 'Unable to read the selected file.')
-    } finally {
-      setChoosing(false)
-    }
-  }
-
   return (
     <form className="workspace" onSubmit={(event) => {
       event.preventDefault()
@@ -127,8 +97,9 @@ function App() {
               placeholder="URL (optional)" spellCheck={false} autoComplete="off" />
           </div>
           <div className="action-group run-actions">
-            <button type="button" disabled={choosing} onClick={openTests}>Open tests</button>
-            {job && <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests for this run</a>}
+            {job ? (
+              <a className="control-link" href={`/tests?run=${job.id}`} target="_blank" rel="noopener">Open tests</a>
+            ) : <button type="button" disabled>Open tests</button>}
             {job && <a className="control-link" href={`/log?run=${job.id}`} target="_blank" rel="noopener">Open log</a>}
             <button type="submit" className="primary" disabled={!loaded || pending || active}>Start</button>
             <button type="button" disabled={pending || job?.status !== 'running'} onClick={() => void submit('/stop')}>Stop</button>
@@ -136,7 +107,6 @@ function App() {
           </div>
         </div>
 
-        {fileError && <p className="test-results-error" role="alert">{fileError}</p>}
         <GenerationStatus job={job} error={error} />
       </main>
     </form>

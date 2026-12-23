@@ -82,40 +82,6 @@ test('the results API edits one case and rejects invalid IDs, duplicates, and st
   assert.deepEqual((await readdir(directory)).sort(), ['0001_log.txt', '0001_tests.md'])
 })
 
-test('opening a selected file checks its suffix, readability, and every test case', async (t) => {
-  const { app, directory, source } = await fixture(t)
-  const open = (file: string) => app.inject({ url: `${endpoint}?${new URLSearchParams({ file })}` })
-  const [valid, wrongExtension, missing, outside] = await Promise.all([
-    open('0001_tests.md'), open('0001_log.txt'), open('missing.md'), open('../outside.md'),
-  ])
-  assert.equal(valid.statusCode, 200)
-  assert.deepEqual(valid.json<TestDocument>().tests.map(({ id }) => id), ['TC-001', 'TC-002'])
-  for (const [response, message] of [
-    [wrongExtension, 'Only Markdown (.md) files are supported.'],
-    [missing, 'Unable to read the selected file.'],
-    [outside, 'Unable to read the selected file.'],
-  ] as const) {
-    assert.equal(response.statusCode, 400)
-    assert.equal(response.json().message, message)
-  }
-
-  const filename = 'selected.md'
-  for (const [markdown, message] of [
-    ['\uFEFF \r\n', 'The selected file is empty.'],
-    [first + separator + second.replace('TC-002', 'TC-001'), 'Unsupported test case format.'],
-    [first + separator + second.replace('Open A \\| B', ''), 'Unsupported test case format.'],
-    [first + separator + '### TC-002 - Invalid heading', 'Unsupported test case format.'],
-  ]) {
-    const path = join(directory, filename)
-    await writeFile(path, markdown)
-    const rejected = await open(filename)
-    assert.equal(rejected.statusCode, 400)
-    assert.equal(rejected.json().message, message)
-    assert.equal(await readFile(path, 'utf8'), markdown)
-  }
-  assert.equal(await readFile(source, 'utf8'), original)
-})
-
 test('the results page edits, cancels, saves, and retains the draft on errors', async (t) => {
   const { app, source } = await fixture(t)
   const web = await serveInterface('127.0.0.1', 0)
