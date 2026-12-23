@@ -4,7 +4,7 @@
 
 ollawright is a local application for generating and editing manual functional test cases and exploring web applications. Use the Ollama HTTP API for local models. Keep the application independent of any specific language model. Codex is a development tool and stays out of application dependencies.
 
-Use TypeScript and Node.js with Fastify for the backend, React and Vite for the frontend, and npm for package management. Use Playwright for browser interaction and Playwright Test with TypeScript for automated tests. Use the official Playwright MCP with the MCP TypeScript SDK for browser exploration. Use Markdown for documentation, test design techniques, and manual test cases. Use JSON for configuration.
+Use TypeScript and Node.js with Fastify for the backend, React and Vite for the frontend, and npm for package management. Use Node.js's `node:test` with TypeScript for automated tests and Playwright for browser interaction. Use the official Playwright MCP with the MCP TypeScript SDK for browser exploration. Use Markdown for documentation, test design techniques, and manual test cases. Use JSON for configuration.
 
 ## Architecture
 

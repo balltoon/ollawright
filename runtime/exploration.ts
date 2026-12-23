@@ -1,4 +1,3 @@
-import { applicationUrl, withBrowserTools } from './browser-mcp.ts'
 import type { ToolSession } from './browser-mcp.ts'
 import { checkExplorationModel, streamChat } from './ollama.ts'
 import type { ChatMessage, ThinkingValue, ToolCall } from './ollama.ts'
@@ -10,19 +9,13 @@ export type ModelTask = {
   contextWindow: number
 }
 
-export type ExplorationTask = ModelTask & { applicationUrl: string }
-
 export type ExplorationEvent =
-  | { type: 'start' }
-  | { type: 'content'; text: string }
   | { type: 'tool-call'; name: string; arguments: Record<string, unknown> }
   | { type: 'tool-result'; name: string; text: string; imageCount: number; isError: boolean; durationMs: number }
   | { type: 'model-request'; path: '/api/show' | '/api/chat' }
   | { type: 'model-response'; path: '/api/show' | '/api/chat'; inputTokens?: number; outputTokens?: number; durationMs: number; reason?: string }
-  | { type: 'end'; outcome: 'completed' | 'cancelled' | 'error'; durationMs: number; error?: string }
 
 type Emit = (event: ExplorationEvent) => void
-export type ExplorationOptions = { signal?: AbortSignal; onEvent?: Emit }
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
@@ -82,7 +75,6 @@ export async function runModel(task: ModelTask, messages: ChatMessage[], session
         const fragment = chunk.message
         if (fragment?.content) {
           content += fragment.content
-          emit({ type: 'content', text: fragment.content })
         }
         thinking += fragment?.thinking ?? ''
         if (fragment?.tool_calls) toolCalls.push(...fragment.tool_calls)
@@ -106,27 +98,5 @@ export async function runModel(task: ModelTask, messages: ChatMessage[], session
       const { text, images } = await invokeTool(session, name, args, signal, emit)
       messages.push({ role: 'tool', tool_name: name, content: text, images: images.length ? images : undefined })
     }
-  }
-}
-
-export async function exploreApplication(task: ExplorationTask, signal: AbortSignal, emit: Emit) {
-  const started = performance.now()
-  emit({ type: 'start' })
-  try {
-    signal.throwIfAborted()
-    const url = applicationUrl(task.applicationUrl)
-    if (!task.prompt.trim() || !task.model.trim() || !Number.isSafeInteger(task.contextWindow) || task.contextWindow <= 0) {
-      throw new Error('Enter a prompt, a local model, and a valid context window.')
-    }
-    const vision = await inspectModel(task.model, signal, emit)
-    const text = await withBrowserTools(url, vision, signal, (session) =>
-      runModel(task, [{ role: 'user', content: task.prompt }], session, signal, emit))
-    signal.throwIfAborted()
-    emit({ type: 'end', outcome: 'completed', durationMs: performance.now() - started })
-    return text
-  } catch (error) {
-    emit({ type: 'end', outcome: signal.aborted ? 'cancelled' : 'error',
-      durationMs: performance.now() - started, error: errorMessage(error) })
-    throw error
   }
 }
