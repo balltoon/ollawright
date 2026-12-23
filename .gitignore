@@ -1,7 +1,25 @@
+# Dependencies and build output
 node_modules/
 dist/
+
+# Local results and logs
+/results/
 playwright-report/
 test-results/
-/results/
+*.log
+
+# Local configuration and credentials
 .env
-.env.local
+.env.*
+.npmrc
+.secrets/
+credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
