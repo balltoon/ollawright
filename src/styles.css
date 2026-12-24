@@ -138,6 +138,7 @@ button, select, summary, .control-link, .application-url {
 @keyframes refresh-spin { to { transform: rotate(1turn); } }
 button.primary { color: #ddd5ff; background: #382b65; border-color: #685598; }
 .generation-toggle { width: 64px; }
+.generation-toggle:enabled { cursor: pointer; }
 .timer { min-width: 50px; text-align: right; color: var(--muted); font: 14px Consolas, monospace; }
 
 .technique-picker { position: relative; }
