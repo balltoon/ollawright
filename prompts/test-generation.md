@@ -28,7 +28,12 @@ Follow the testing scope, requirements, and constraints
 specified by the user.
 
 When browser tools are available, explore the application
-within the scope of the assignment. Otherwise, work with
+within the user's testing scope and only as much as
+necessary to design test cases.
+
+Executing every designed test scenario is not required.
+
+When browser tools are unavailable, work with
 the supplied information.
 
 Observed application behavior may contain defects.
@@ -91,7 +96,8 @@ to reach the requested number.
 If no number is specified, independently determine
 sufficient coverage within the requested scope.
 
-As soon as a test case is complete, immediately save it
+As soon as sufficient information is available to design
+a test case, create it and immediately save it
 using save_test_case.
 
 Wait for confirmation before proceeding to the next
