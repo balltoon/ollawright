@@ -57,10 +57,11 @@ async function ollamaRequest<T>(path: 'tags' | 'show', options?: RequestInit): P
   }
 }
 
-async function showLocalModel(model: string, signal?: AbortSignal) {
+async function showLocalModel(model: string, signal?: AbortSignal, onRequest?: () => void) {
   const notFound = () => Object.assign(new Error('Local model not found.'), { statusCode: 404 })
   if (isCloudModel(model.trim())) throw notFound()
 
+  onRequest?.()
   const details = await ollamaRequest<ModelDetails>('show', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -74,8 +75,8 @@ async function showLocalModel(model: string, signal?: AbortSignal) {
   return details
 }
 
-export async function checkExplorationModel(model: string, signal: AbortSignal) {
-  const details = await showLocalModel(model, signal)
+export async function checkExplorationModel(model: string, signal: AbortSignal, onRequest: () => void) {
+  const details = await showLocalModel(model, signal, onRequest)
   if (!details.capabilities?.includes('tools')) throw new Error('The selected model does not report tool calling support.')
   return details.capabilities.includes('vision')
 }
@@ -86,13 +87,21 @@ export type ChatMessage =
   | { role: 'assistant'; content: string; thinking?: string; tool_calls?: ToolCall[] }
   | { role: 'tool'; tool_name: string; content: string; images?: string[] }
 
-type ChatChunk = {
+export type OllamaMetrics = {
+  prompt_eval_count?: number
+  prompt_eval_cached_count?: number
+  prompt_eval_duration?: number
+  eval_count?: number
+  eval_duration?: number
+  load_duration?: number
+  total_duration?: number
+}
+
+type ChatChunk = OllamaMetrics & {
   message?: Partial<Extract<ChatMessage, { role: 'assistant' }>>
   error?: string
   done?: boolean
   done_reason?: string
-  prompt_eval_count?: number
-  eval_count?: number
 }
 
 export async function* streamChat(body: {

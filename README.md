@@ -62,6 +62,8 @@ To add a technique, put a Markdown file directly in `few-shots/`, for example `m
 Each run creates a numbered pair in the local `results/` directory:
 
 - `0001_tests.md` contains the saved test cases in the project's [Markdown format](prompts/test-generation.md). Each case includes a unique ID, a title, optional preconditions, and a table of actions with expected results.
-- `0001_log.txt` is the plain-text run log. It includes settings, prompts, selected technique names, browser tool summaries, request timings, token counts when available, and the final outcome. Keep logs private when prompts contain sensitive information.
+- `0001_log.txt` is the plain-text run log. It includes settings, prompts, selected technique names, and the final outcome. Browser tool entries include parameters with credentials, typed text, form values, dialog input, and URL queries and fragments masked. Entries also include elapsed time, the size of the serialized MCP result in UTF-8 bytes (including any encoded images), and error messages with sensitive values masked.
+
+Each Ollama request has a wall-clock duration and the API metrics available in its response. API durations are shown in milliseconds. Missing values appear as `N/A`. The summary includes the model request and browser call counts, browser errors, token totals, time to the first saved test case, and total generation time. Cancelled browser calls count as calls. Token totals specify coverage if only some chat requests reported a metric. Keep logs private when prompts or browser activity contain sensitive information.
 
 The Markdown file grows as cases are saved. The `results/` directory is ignored by Git.

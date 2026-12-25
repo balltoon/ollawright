@@ -122,38 +122,57 @@ test('generation streams MCP calls and retains browser state, tool errors, and i
       case 1:
         return stream({ message: { thinking: 'Inspect' } }, { message: { thinking: ' the page.' } },
           { message: { tool_calls: [call('browser_navigate', { url: address })] } },
-          { message: { tool_calls: [call('browser_snapshot')] }, done: true, prompt_eval_count: 20, eval_count: 7 })
+          { message: { tool_calls: [call('browser_snapshot')] }, done: true,
+            prompt_eval_count: 20, prompt_eval_cached_count: 0, prompt_eval_duration: 2_500_000,
+            eval_count: 7, eval_duration: 4_000_000, load_duration: 0, total_duration: 7_000_000 })
       case 2: {
         assert.deepEqual(messages[2], { role: 'assistant', content: '', thinking: 'Inspect the page.',
           tool_calls: [call('browser_navigate', { url: address }), call('browser_snapshot')] })
         cursor = messages[4].content.match(/Show details.*\[ref=([^\]]+)\]/)?.[1] ?? ''
         assert.ok(cursor, messages[4].content)
         return stream({ message: { tool_calls: [call('browser_click', { target: cursor }), call('browser_snapshot'),
-          call('browser_take_screenshot'), call('browser_navigate', { url: 'http://127.0.0.1:1' })] }, done: true })
+          call('browser_take_screenshot'), call('browser_navigate', { url: 'http://127.0.0.1:1' }),
+          call('browser_handle_dialog', { accept: true, promptText: 'fixture-dialog-secret' })] },
+          done: true, prompt_eval_count: 60, prompt_eval_cached_count: 15, eval_count: 9 })
       }
       case 3: {
-        const [snapshot, screenshot, failure] = messages.slice(-3)
+        const [snapshot, screenshot, failure, dialogFailure] = messages.slice(-4)
         assert.match(snapshot.content, /Details opened/)
         assert.equal(screenshot.role, 'tool')
         assert.equal(screenshot.content, '')
         assert.match(screenshot.images?.[0] ?? '', /^iVBOR/)
         assert.match(failure.content, /Navigation must stay within/)
-        return stream({ message: { content: 'Гото' } }, { message: { content: 'во.' }, done: true, done_reason: 'stop' })
+        assert.match(dialogFailure.content, /can only be used when there is related modal state present/)
+        return stream({ message: { content: 'Гото' } }, { message: { content: 'во.' }, done: true, done_reason: 'stop',
+          prompt_eval_count: 100, prompt_eval_cached_count: 30, eval_count: 0 })
       }
       default: throw new Error('Unexpected extra Ollama request.')
     }
   }, true)
 
-  const id = await start(address)
+  const id = await start(`${address}/start?token=fixture-url-secret`)
   let job: GenerationJob
   do {
     await delay(20, undefined, { signal: t.signal })
     job = (await app.inject(endpoint)).json<GenerationJob>()
   } while (job.status === 'running')
-  assert.equal(job.status, 'empty')
+  assert.equal(job.status, 'empty', job.reason)
   assert.equal(job.reason, 'Готово.')
   assert.equal(requests, 3)
-  assert.match(await log(id), /Tool browser_navigate failed/)
+  const recorded = await log(id)
+  assert.ok(recorded.includes(`Tool browser_navigate called. Parameters: {"url":"${address}/start?[redacted]"}`))
+  assert.ok(recorded.includes(`Tool browser_click called. Parameters: {"target":"${cursor}"}`))
+  assert.match(recorded, /Tool browser_navigate failed in \d+ ms\. Result size: N\/A\. Error: Navigation must stay within/)
+  assert.match(recorded, /Tool browser_take_screenshot succeeded in \d+ ms\. Result size: [1-9]\d+ bytes\./)
+  assert.match(recorded, /Tool browser_handle_dialog called\. Parameters: \{"accept":true,"promptText":"\[redacted\]"\}/)
+  assert.match(recorded, /Tool browser_handle_dialog failed in \d+ ms\. Result size: [1-9]\d+ bytes\. Error: ### Error\nError: The tool "browser_handle_dialog" can only be used when there is related modal state present\./)
+  assert.doesNotMatch(recorded, /fixture-dialog-secret|fixture-url-secret|iVBOR/)
+  assert.match(recorded, /prompt_eval_count: 20\. prompt_eval_cached_count: 0\. prompt_eval_duration: 2\.5 ms\. eval_count: 7\. eval_duration: 4 ms\. load_duration: 0 ms\. total_duration: 7 ms\./)
+  assert.match(recorded, /Ollama POST \/api\/show took \d+ ms\. prompt_eval_count: N\/A\. prompt_eval_cached_count: N\/A\./)
+  assert.match(recorded, /Ollama requests: 4 \(chat: 3\)\./)
+  assert.match(recorded, /Playwright calls: 8\. Playwright errors: 2\./)
+  assert.match(recorded, /Input tokens: 180\. Output tokens: 16\.\nCached input tokens: 45\. Uncached input tokens: 135\./)
+  assert.match(recorded, /Time to first saved test case: N\/A\./)
 })
 
 test('Chromium follows same-origin redirects and prevents requests to another origin', async (t) => {
@@ -230,7 +249,10 @@ test('stopping generation during MCP navigation closes the browser and skips lat
   await Promise.race([disconnected.promise, once(t.signal, 'abort').then(() => t.signal.throwIfAborted())])
   assert.equal(browsers[0].isConnected(), false)
   assert.equal(requests, 1)
-  assert.doesNotMatch(await log(id), /Tool browser_snapshot called/)
+  const recorded = await log(id)
+  assert.doesNotMatch(recorded, /Tool browser_snapshot called/)
+  assert.match(recorded, /Tool browser_navigate cancelled in \d+ ms\. Result size: N\/A\. Error: .+/)
+  assert.match(recorded, /Playwright calls: 2\. Playwright errors: 0\./)
 })
 
 test('stopping generation and closing the server abort Ollama and release the browser', { timeout: 15_000 }, async (t) => {

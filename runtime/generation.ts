@@ -114,8 +114,9 @@ export function registerGenerationRoutes(app: FastifyInstance, directory = resul
     job = current
     const finished = Promise.resolve().then(async () => {
       const signal = controller.signal
-      const log = createGenerationLog(files.log, task.prompt)
+      const log = createGenerationLog(files.log, task.prompt, Boolean(url))
       let markdown = ''
+      let firstSaveMs: number | undefined
       let writeFailure: Error | undefined
       let status: GenerationJob['status'] = 'completed'
       let reason: string | undefined
@@ -148,7 +149,10 @@ export function registerGenerationRoutes(app: FastifyInstance, directory = resul
             if (!await replaceTestMarkdown(files.tests, markdown, updated)) throw new Error('The result file changed during generation.')
             markdown = updated
             current.count++
-            if (current.count === 1) log.write(`First test case saved after ${Date.now() - current.startedAt} ms.`)
+            if (current.count === 1) {
+              firstSaveMs = Date.now() - current.startedAt
+              log.write(`First test case saved after ${firstSaveMs} ms.`)
+            }
             return result(`Saved ${expected}.`)
           } catch (error) {
             writeFailure = new Error('Could not save the test case in results/.', { cause: error })
@@ -186,7 +190,9 @@ export function registerGenerationRoutes(app: FastifyInstance, directory = resul
         current.finishedAt = Date.now()
         try {
           try {
-            log.write(`Generation ${status}. Saved test cases: ${current.count}. Duration: ${current.finishedAt - current.startedAt} ms.${reason && status !== 'empty' ? ` ${reason}` : ''}`)
+            const durationMs = current.finishedAt - current.startedAt
+            log.write(`Generation ${status}. Saved test cases: ${current.count}. Duration: ${durationMs} ms.${reason && status !== 'empty' ? ` ${reason}` : ''}`)
+            log.summary(firstSaveMs, durationMs)
           } finally {
             log.close()
           }

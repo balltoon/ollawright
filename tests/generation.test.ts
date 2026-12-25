@@ -310,9 +310,14 @@ test('prompt-only generation sends selected context once, saves sequentially and
 
   const log = await readFile(join(directory, '0002_log.txt'), 'utf8')
   assert.match(log, /Password:\s*\[redacted\]/i)
-  assert.match(log, /Input tokens: 30\. Output tokens: 7/)
+  assert.match(log, /prompt_eval_count: 30\. prompt_eval_cached_count: N\/A\. prompt_eval_duration: N\/A\. eval_count: 7/)
   assert.match(log, /First test case saved after \d+ ms/)
   assert.match(log, /Generation cancelled\. Saved test cases: 2/)
+  assert.match(log, /Ollama requests: 5 \(chat: 4\)\./)
+  assert.match(log, /Playwright calls: 0\. Playwright errors: 0\./)
+  assert.match(log, /Input tokens: 90 \(reported by 3\/4 chat requests\)\. Output tokens: 21 \(reported by 3\/4 chat requests\)\./)
+  assert.match(log, /Cached input tokens: N\/A\. Uncached input tokens: N\/A\./)
+  assert.match(log, /Time to first saved test case: \d+ ms\.\nTotal generation time: \d+ ms\.\n$/)
   assert.doesNotMatch(log, /fixture-secret|private reasoning/)
   assert.equal((await start('')).json<GenerationJob>().id, '0003')
   let empty: GenerationJob | undefined
