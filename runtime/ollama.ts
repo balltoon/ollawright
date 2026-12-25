@@ -109,7 +109,7 @@ export async function* streamChat(body: {
   messages: ChatMessage[]
   tools: unknown[]
   think?: ThinkingValue
-  options: { num_ctx: number }
+  options: { num_ctx: number; temperature: number }
 }, signal: AbortSignal) {
   const response = await fetch(`${ollamaOrigin}/api/chat`, {
     method: 'POST',

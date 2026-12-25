@@ -31,7 +31,7 @@ ollawright generates manual functional test cases with local Ollama models. It w
 
 ## Usage
 
-1. Choose a local **Model**. If a model you just installed is missing, select **Refresh models**. Use **Thinking** to select a mode reported by the model, when available. Set **Context window** from the sizes supported by the model. The picker starts at 32K tokens and initially selects 128K when available, or the largest offered size.
+1. Choose a local **Model**. If a model you just installed is missing, select **Refresh models**. Use **Thinking** to select a mode reported by the model, when available. Set **Context window** from the sizes supported by the model. The picker starts at 32K tokens and initially selects 128K when available, or the largest offered size. Every Ollama chat request during generation uses a temperature of 0.6.
 2. Enter your requirements in **Prompt**. Optionally select relevant methods under **Test design techniques**.
 3. Leave **URL (optional)** empty to generate from the specification without a browser. Enter the starting URL of a web application to explore it through Playwright MCP. Exploration stays on that URL's origin. A URL mentioned only in the prompt is treated as text.
 4. Select **Start**. While the run is active, the same button becomes **Stop**. Stopping keeps the test cases already saved.

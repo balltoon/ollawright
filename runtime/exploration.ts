@@ -75,7 +75,8 @@ export async function runModel(task: ModelTask, messages: ChatMessage[], session
     emit({ type: 'model-request', path: '/api/chat' })
     try {
       for await (const chunk of streamChat({
-        model: task.model, messages, tools: session.tools, think: task.thinking, options: { num_ctx: task.contextWindow },
+        model: task.model, messages, tools: session.tools, think: task.thinking,
+        options: { num_ctx: task.contextWindow, temperature: 0.6 },
       }, signal)) {
         signal.throwIfAborted()
         if (chunk.error) throw new Error(chunk.error)

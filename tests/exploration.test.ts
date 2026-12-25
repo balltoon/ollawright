@@ -105,9 +105,9 @@ test('generation streams MCP calls and retains browser state, tool errors, and i
   mockOllama(t, (options) => {
     const { messages, tools, stream: streaming, ...settings } = JSON.parse(String(options.body)) as {
       messages: ChatMessage[]; tools: { function: { name: string; parameters: { properties?: Record<string, unknown> } } }[];
-      stream: boolean; model: string; think: boolean; options: { num_ctx: number }
+      stream: boolean; model: string; think: boolean; options: { num_ctx: number; temperature: number }
     }
-    assert.deepEqual(settings, { model: task.model, think: false, options: { num_ctx: 32768 } })
+    assert.deepEqual(settings, { model: task.model, think: false, options: { num_ctx: 32768, temperature: 0.6 } })
     assert.equal(streaming, true)
     assert.match(messages[0].content, /Application URL: /)
     assert.deepEqual(messages[1], { role: 'user', content: task.prompt })
