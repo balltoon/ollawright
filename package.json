@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/patch-playwright-core.ts",
     "start": "node runtime/lifecycle.ts start",
     "stop": "node runtime/lifecycle.ts stop"
   },

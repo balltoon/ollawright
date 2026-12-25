@@ -27,6 +27,8 @@ ollawright generates manual functional test cases with local Ollama models. It w
 4. Run `npm start` and open [http://127.0.0.1:8080](http://127.0.0.1:8080). The server runs in the background.
 5. Run `npm stop` from the repository root to stop the server. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm` in these commands.
 
+`npm install` and `npm ci` apply a local patch to the Playwright Core 1.66.1 copy that runs the browser context. The patch makes selector generation read the HTML `id` attribute directly, so a form field named `id` cannot cause a valid snapshot ref to fail with `Ref not found`. The install hook checks the version and the expected code before patching.
+
 ## Usage
 
 1. Choose a local **Model**. If a model you just installed is missing, select **Refresh models**. Use **Thinking** to select a mode reported by the model, when available. Set **Context window** from the sizes supported by the model. The picker starts at 32K tokens and initially selects 128K when available, or the largest offered size.

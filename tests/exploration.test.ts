@@ -175,6 +175,35 @@ test('generation streams MCP calls and retains browser state, tool errors, and i
   assert.match(recorded, /Time to first saved test case: N\/A\./)
 })
 
+test('MCP clicks a snapshot ref inside a form with a field named id', async (t) => {
+  const payments = Array.from({ length: 24 }, (_, index) => {
+    const number = index + 1
+    return `<section><h2>Payment ${number}</h2><p>Scheduled</p>
+      <form><input type="hidden" name="id" value="${number}">
+        <button type="button" onclick="this.textContent = 'Opened payment ${number}'">Edit</button>
+      </form></section>`
+  }).join('')
+  const address = await localPage(t, (_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' }).end(`<main>${payments}</main>`)
+  })
+
+  await withBrowserTools(applicationUrl(address), false, t.signal, async ({ callTool }) => {
+    const navigate = await callTool('browser_navigate', { url: address })
+    assert.equal(navigate.isError, undefined)
+    const snapshot = await callTool('browser_snapshot', {})
+    const text = snapshot.content.find((part) => part.type === 'text')?.text ?? ''
+    const ref = text.match(/heading "Payment 16".*\n(?:[^\n]*\n)*?[^\n]*button "Edit" \[ref=([^\]]+)\]/)?.[1]
+    assert.ok(ref, text)
+
+    const found = await callTool('browser_find', { text: 'Payment 16' })
+    assert.ok(found.content.some((part) => part.type === 'text' && part.text.includes(`button "Edit" [ref=${ref}]`)))
+    const click = await callTool('browser_click', { target: ref })
+    assert.equal(click.isError, undefined, JSON.stringify(click.content))
+    const updated = await callTool('browser_snapshot', {})
+    assert.ok(updated.content.some((part) => part.type === 'text' && part.text.includes('button "Opened payment 16"')))
+  })
+})
+
 test('Chromium follows same-origin redirects and prevents requests to another origin', async (t) => {
   let outsideRequests = 0
   let submitted = false
